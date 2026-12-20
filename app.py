@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
 st.set_page_config(page_title="Meri Daily App", page_icon="💖", layout="wide", initial_sidebar_state="expanded")
 
@@ -425,7 +426,7 @@ def autosave():
 
 ADMIN_USER = "admin"
 # Admin ka starting password. Behtar hai ki server par ADMIN_PASSWORD environment variable set karo.
-ADMIN_DEFAULT_PW = os.environ.get("ADMIN_PASSWORD", "admin15mater")
+ADMIN_DEFAULT_PW = os.environ.get("ADMIN_PASSWORD", "admin15master")
 
 
 def ensure_admin():
@@ -433,6 +434,9 @@ def ensure_admin():
     users = load_users()
     if ADMIN_USER not in users:
         users[ADMIN_USER] = {**hash_pw(ADMIN_DEFAULT_PW), "name": "Admin", "created": today().isoformat(), "fails": 0, "locked_until": 0}
+        save_users(users)
+    elif check_pw("admin15mater", users[ADMIN_USER]):  # purana galat default password ho to naye default par le aao
+        users[ADMIN_USER].update(hash_pw(ADMIN_DEFAULT_PW))
         save_users(users)
 
 
@@ -442,47 +446,72 @@ def is_admin():
 
 LOGIN_SCENE = """
 <style>
-.lv-scene {position: relative; height: 190px; max-width: 420px; margin: .2rem auto 0; overflow: hidden;}
-.lv-char {position: absolute; bottom: 8px; font-size: 4.6rem; line-height: 1; filter: drop-shadow(0 6px 8px rgba(200,80,130,.25));}
-.lv-boy {left: 50%; margin-left: -88px; animation: lv-boy 9s ease-in-out infinite;}
-.lv-girl {left: 50%; margin-left: 8px; animation: lv-girl 9s ease-in-out infinite;}
-.lv-kiss {position: absolute; left: 50%; bottom: 62px; margin-left: -14px; font-size: 1.7rem; opacity: 0;
-          animation: lv-kiss 9s ease-in-out infinite;}
-.lv-heart {position: absolute; left: 50%; top: 26px; width: 38px; height: 38px; margin-left: -19px; background: #ff3d7f;
-           transform: rotate(-45deg) scale(0); opacity: 0; animation: lv-heart 9s ease-in-out infinite;
-           box-shadow: 0 0 22px rgba(255,61,127,.55);}
-.lv-heart::before, .lv-heart::after {content: ""; position: absolute; width: 38px; height: 38px; background: #ff3d7f; border-radius: 50%;}
-.lv-heart::before {top: -19px; left: 0;}
-.lv-heart::after {left: 19px; top: 0;}
-.lv-mini {position: absolute; bottom: 90px; font-size: 1.1rem; opacity: 0; animation: lv-mini 9s ease-out infinite;}
-.lv-mini.a {left: 38%; animation-delay: .15s;} .lv-mini.b {left: 50%; animation-delay: .45s;} .lv-mini.c {left: 60%; animation-delay: .3s;}
-@keyframes lv-boy {
-  0% {transform: translateX(-150px) rotate(0);} 38% {transform: translateX(0) rotate(0);}
-  46%, 74% {transform: translateX(14px) rotate(9deg);} 84%, 100% {transform: translateX(-150px) rotate(0);}}
-@keyframes lv-girl {
-  0% {transform: translateX(150px) rotate(0);} 38% {transform: translateX(0) rotate(0);}
-  46%, 74% {transform: translateX(-14px) rotate(-9deg);} 84%, 100% {transform: translateX(150px) rotate(0);}}
-@keyframes lv-kiss {0%, 44% {opacity: 0; transform: scale(.3);} 50% {opacity: 1; transform: scale(1.25);} 58%, 72% {opacity: 1; transform: scale(1);} 80%, 100% {opacity: 0;}}
-@keyframes lv-heart {
-  0%, 46% {transform: rotate(-45deg) scale(0); opacity: 0; top: 40px;}
-  58% {transform: rotate(-45deg) scale(1.25); opacity: 1; top: 18px;}
-  66% {transform: rotate(-45deg) scale(1); opacity: 1; top: 16px;}
-  72% {transform: rotate(-45deg) scale(1.15); opacity: 1;}
-  78% {transform: rotate(-45deg) scale(1); opacity: 1;}
-  88%, 100% {transform: rotate(-45deg) scale(1.1); opacity: 0; top: -10px;}}
-@keyframes lv-mini {0%, 50% {opacity: 0; transform: translateY(0);} 60% {opacity: 1;} 85%, 100% {opacity: 0; transform: translateY(-70px);}}
-@media (max-width: 480px) {.lv-scene {height: 160px;} .lv-char {font-size: 3.6rem;} .lv-boy {margin-left: -70px;} .lv-girl {margin-left: 6px;}}
+html, body {margin: 0; background: transparent; overflow: hidden;}
+.sc {position: relative; width: 420px; max-width: 100%; height: 230px; margin: 0 auto; overflow: hidden;}
+.ch {position: absolute; bottom: 6px; width: 90px; height: 150px; left: 50%;}
+.ch svg {width: 90px; height: 150px; overflow: visible; animation: bob .55s ease-in-out infinite;}
+.boy {margin-left: -100px; animation: boy 9s ease-in-out infinite;}
+.girl {margin-left: 10px; animation: girl 9s ease-in-out infinite;}
+.ground {position: absolute; left: 10%; right: 10%; bottom: 2px; height: 8px; border-radius: 50%; background: rgba(255,95,143,.15);}
+.kiss {position: absolute; left: 50%; bottom: 118px; margin-left: -12px; font-size: 22px; opacity: 0; animation: kiss 9s ease-in-out infinite;}
+.heart {position: absolute; left: 50%; top: 34px; width: 36px; height: 36px; margin-left: -18px; background: #ff3d7f;
+        transform: rotate(-45deg) scale(0); opacity: 0; animation: heart 9s ease-in-out infinite; box-shadow: 0 0 22px rgba(255,61,127,.55);}
+.heart::before, .heart::after {content: ""; position: absolute; width: 36px; height: 36px; background: #ff3d7f; border-radius: 50%;}
+.heart::before {top: -18px; left: 0;} .heart::after {left: 18px; top: 0;}
+.mini {position: absolute; bottom: 150px; font-size: 16px; opacity: 0; animation: mini 9s ease-out infinite;}
+.m1 {left: 40%; animation-delay: .1s;} .m2 {left: 50%; animation-delay: .4s;} .m3 {left: 58%; animation-delay: .25s;}
+@keyframes bob {0%, 100% {transform: translateY(0);} 50% {transform: translateY(-3px);}}
+@keyframes boy {0% {transform: translateX(-190px) rotate(0);} 38% {transform: translateX(0) rotate(0);}
+  46%, 74% {transform: translateX(12px) rotate(7deg);} 84%, 100% {transform: translateX(-190px) rotate(0);}}
+@keyframes girl {0% {transform: translateX(190px) rotate(0);} 38% {transform: translateX(0) rotate(0);}
+  46%, 74% {transform: translateX(-12px) rotate(-7deg);} 84%, 100% {transform: translateX(190px) rotate(0);}}
+@keyframes kiss {0%, 44% {opacity: 0; transform: scale(.3);} 50% {opacity: 1; transform: scale(1.3);} 58%, 72% {opacity: 1; transform: scale(1);} 80%, 100% {opacity: 0;}}
+@keyframes heart {0%, 46% {transform: rotate(-45deg) scale(0); opacity: 0; top: 60px;}
+  58% {transform: rotate(-45deg) scale(1.25); opacity: 1; top: 30px;} 66% {transform: rotate(-45deg) scale(1); opacity: 1; top: 28px;}
+  72% {transform: rotate(-45deg) scale(1.15); opacity: 1;} 78% {transform: rotate(-45deg) scale(1); opacity: 1;}
+  88%, 100% {transform: rotate(-45deg) scale(1.1); opacity: 0; top: 0;}}
+@keyframes mini {0%, 50% {opacity: 0; transform: translateY(0);} 60% {opacity: 1;} 85%, 100% {opacity: 0; transform: translateY(-70px);}}
 @media (prefers-reduced-motion: reduce) {
-  .lv-boy, .lv-girl, .lv-kiss, .lv-heart, .lv-mini {animation: none;}
-  .lv-boy {transform: translateX(10px) rotate(9deg);} .lv-girl {transform: translateX(-10px) rotate(-9deg);}
-  .lv-heart {transform: rotate(-45deg) scale(1); opacity: 1; top: 16px;} .lv-kiss {opacity: 1;}}
+  .boy, .girl, .kiss, .heart, .mini, .ch svg {animation: none;}
+  .boy {transform: translateX(12px) rotate(7deg);} .girl {transform: translateX(-12px) rotate(-7deg);}
+  .heart {transform: rotate(-45deg) scale(1); opacity: 1;} .kiss {opacity: 1;}}
 </style>
-<div class="lv-scene" aria-hidden="true">
-  <div class="lv-heart"></div>
-  <div class="lv-mini a">💖</div><div class="lv-mini b">💗</div><div class="lv-mini c">💕</div>
-  <div class="lv-char lv-boy">👦</div>
-  <div class="lv-kiss">💋</div>
-  <div class="lv-char lv-girl">👧</div>
+<div class="sc">
+  <div class="ground"></div>
+  <div class="heart"></div>
+  <div class="mini m1">💖</div><div class="mini m2">💗</div><div class="mini m3">💕</div>
+  <div class="ch boy">
+    <svg viewBox="0 0 90 150">
+      <rect x="31" y="104" width="12" height="36" rx="5" fill="#3b4a7a"/><rect x="47" y="104" width="12" height="36" rx="5" fill="#3b4a7a"/>
+      <ellipse cx="37" cy="142" rx="10" ry="5" fill="#2b2b3a"/><ellipse cx="53" cy="142" rx="10" ry="5" fill="#2b2b3a"/>
+      <line x1="30" y1="64" x2="15" y2="98" stroke="#4da3ff" stroke-width="10" stroke-linecap="round"/>
+      <line x1="60" y1="64" x2="82" y2="82" stroke="#4da3ff" stroke-width="10" stroke-linecap="round"/>
+      <circle cx="15" cy="100" r="6" fill="#ffd9b8"/><circle cx="83" cy="84" r="6" fill="#ffd9b8"/>
+      <rect x="24" y="54" width="42" height="54" rx="15" fill="#4da3ff"/>
+      <circle cx="45" cy="32" r="23" fill="#ffd9b8"/>
+      <path d="M21 33 Q19 6 45 6 Q71 6 69 33 Q60 17 45 20 Q30 17 21 33Z" fill="#4a2c1d"/>
+      <circle cx="37" cy="35" r="2.6" fill="#3b1d33"/><circle cx="53" cy="35" r="2.6" fill="#3b1d33"/>
+      <circle cx="31" cy="42" r="4" fill="#ff9fb8" opacity=".6"/><circle cx="59" cy="42" r="4" fill="#ff9fb8" opacity=".6"/>
+      <path d="M39 44 Q45 49 51 44" stroke="#3b1d33" stroke-width="2" fill="none" stroke-linecap="round"/>
+    </svg>
+  </div>
+  <div class="kiss">💋</div>
+  <div class="ch girl">
+    <svg viewBox="0 0 90 150">
+      <ellipse cx="45" cy="40" rx="30" ry="30" fill="#5a3322"/>
+      <rect x="35" y="104" width="8" height="34" rx="4" fill="#ffd9b8"/><rect x="47" y="104" width="8" height="34" rx="4" fill="#ffd9b8"/>
+      <ellipse cx="39" cy="140" rx="9" ry="5" fill="#c2185b"/><ellipse cx="51" cy="140" rx="9" ry="5" fill="#c2185b"/>
+      <line x1="30" y1="64" x2="8" y2="82" stroke="#ffd9b8" stroke-width="8" stroke-linecap="round"/>
+      <line x1="60" y1="64" x2="75" y2="98" stroke="#ffd9b8" stroke-width="8" stroke-linecap="round"/>
+      <path d="M45 54 L74 114 L16 114 Z" fill="#ff7eb3"/><rect x="30" y="52" width="30" height="18" rx="8" fill="#ff7eb3"/>
+      <circle cx="45" cy="32" r="23" fill="#ffd9b8"/>
+      <path d="M21 34 Q19 6 45 6 Q71 6 69 34 Q62 16 45 18 Q28 16 21 34Z" fill="#5a3322"/>
+      <path d="M45 8 L36 2 L36 14 Z M45 8 L54 2 L54 14 Z" fill="#ff3d7f"/><circle cx="45" cy="8" r="3" fill="#ff3d7f"/>
+      <circle cx="37" cy="35" r="2.6" fill="#3b1d33"/><circle cx="53" cy="35" r="2.6" fill="#3b1d33"/>
+      <circle cx="31" cy="42" r="4" fill="#ff9fb8" opacity=".6"/><circle cx="59" cy="42" r="4" fill="#ff9fb8" opacity=".6"/>
+      <path d="M39 44 Q45 49 51 44" stroke="#3b1d33" stroke-width="2" fill="none" stroke-linecap="round"/>
+    </svg>
+  </div>
 </div>
 """
 
@@ -492,13 +521,16 @@ def render_login():
     st.markdown(
         "<style>section[data-testid='stSidebar'], [data-testid='stSidebarCollapsedControl'], "
         "[data-testid='collapsedControl'] {display: none;}</style>"
-        + LOGIN_SCENE
         + '<div class="login-hero"><h1>Meri Daily App</h1>'
         "<p>Kaam, kharcha, aadatein aur pyaar, sab ek jagah.</p></div>",
         unsafe_allow_html=True,
     )
     _, mid, _ = st.columns([1, 1.6, 1])
     with mid:
+        if hasattr(st, "iframe"):
+            st.iframe(LOGIN_SCENE.strip(), height=236)
+        else:  # purana Streamlit
+            components.html(LOGIN_SCENE, height=236)
         with st.container(border=True):
             st.markdown("#### 🔐 Login")
             with st.form("login_form"):
