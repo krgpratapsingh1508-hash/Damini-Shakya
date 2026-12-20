@@ -1,3 +1,4 @@
+import base64
 import calendar
 import html
 import json
@@ -71,6 +72,12 @@ table.cal td.pp {background: #ffc2d6; color: #4a2040; font-weight: 600;}
 table.cal td.pms {background: #e1d3f7; color: #3a2060;}
 table.cal td.ov {background: #c9efd8; color: #1f4a35;}
 table.cal td.t {outline: 2px solid #ff5f8f; outline-offset: 1px; font-weight: 700;}
+@media (max-width: 640px) {
+  .hero {padding: 1.2rem 1.2rem;}
+  .hero h1 {font-size: 1.5rem;}
+  .hero::after {display: none;}
+  .timer {font-size: 3rem !important;}
+}
 .timer {font-size: 4.2rem; font-weight: 700; text-align: center; margin: .2rem 0;
         background: linear-gradient(90deg,#ff5f8f,#b388eb); -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;}
@@ -369,7 +376,7 @@ with t_habit:
     for h in list(ss.habits):
         with st.container(border=True):
             c1, c2, c3 = st.columns([6, 2, 1], vertical_alignment="center")
-            if c1.checkbox(h, value=h in done_today, key=f"hab_{h}"):
+            if c1.checkbox(h, value=h in done_today, key=f"hab_{tk}_{h}"):
                 done_today.add(h)
             else:
                 done_today.discard(h)
@@ -1139,10 +1146,11 @@ def to_roman(text):
             inh = v == "a"
             vtxt = "a" if inh else R_MATRA.get(v, R_INDEP.get(v, ""))
             sg = "".join(R_SIGN[s] for s in a["signs"])
-            items.append({"cons": cons, "v": vtxt, "inh": inh, "single": len(a["cons"]) <= 1, "has_v": vtxt != "", "sign": bool(sg), "sg": sg})
+            items.append({"cons": cons, "v": vtxt, "inh": inh, "single": len(a["cons"]) <= 1, "has_v": vtxt != "", "sign": bool(sg), "sg": sg,
+                          "keep": len(a["cons"]) > 1 and a["cons"][-1][0] in "यर"})
         n = len(items)
         # schwa deletion (andaza)
-        if n > 1 and items[-1].get("inh") and not items[-1]["sign"]:
+        if n > 1 and items[-1].get("inh") and not items[-1]["sign"] and not items[-1].get("keep"):
             items[-1]["v"], items[-1]["has_v"] = "", False
         for i in range(n - 2, 0, -1):
             it = items[i]
@@ -1152,112 +1160,246 @@ def to_roman(text):
     return "".join(res)
 
 
-# ---- Shorthand chinh (illustrative) ----
-def _grp(chars, ang):
-    return {
-        chars[0]: ("line", ang, 44, False), chars[1]: ("line", ang, 64, False),
-        chars[2]: ("line", ang, 44, True), chars[3]: ("line", ang, 64, True),
-        chars[4]: ("curve", ang, 30, False),
-    }
-
-
+# ---- Shorthand chinh (practice ke liye saral, phonetic) ----
+# Niyam: shabd left se right judta chalta hai; har akshar pichhle ke ant se shuru hota hai.
+STENO_INK = "#3b1d33"
 STENO = {}
-for _chars, _ang in (("कखगघङ", 0), ("चछजझञ", 60), ("टठडढण", 90), ("तथदधन", 125), ("पफबभम", -35)):
-    STENO.update(_grp(_chars, _ang))
+for _chars, _ang in (("कखगघङ", 0), ("पफबभम", 30), ("चछजझञ", 60), ("टठडढण", -90), ("तथदधन", -60)):
+    for _i, _c in enumerate(_chars):
+        if _i == 4:  # nasal: chhoti lakeer + shuru me chhota gola
+            STENO[_c] = {"kind": "nasal", "ang": _ang, "len": 30, "w": 1.8}
+        else:  # 0 ak, 1 mahaprann (lamba), 2 ghosh (mota), 3 ghosh mahaprann (mota + lamba)
+            STENO[_c] = {"kind": "line", "ang": _ang, "len": 42 if _i in (0, 2) else 64, "w": 4.4 if _i >= 2 else 1.8}
 STENO.update({
-    "य": ("curve", 40, 34, False), "र": ("line", -70, 30, False), "ल": ("curve", -25, 38, False),
-    "व": ("curve", 100, 34, False), "श": ("curve", 90, 28, True), "ष": ("curve", 110, 28, True),
-    "स": ("circle", 0, 0, False), "ह": ("line", -90, 16, False),
+    "य": {"kind": "arc", "ang": 0, "len": 32, "bulge": -1, "w": 1.8},
+    "र": {"kind": "arc", "ang": 0, "len": 32, "bulge": 1, "w": 1.8},
+    "ल": {"kind": "arc", "ang": -90, "len": 42, "bulge": -1, "w": 1.8},
+    "व": {"kind": "arc", "ang": -90, "len": 42, "bulge": 1, "w": 1.8},
+    "स": {"kind": "circle", "r": 5.5, "w": 1.8},
+    "श": {"kind": "circle", "r": 9.5, "w": 1.8},
+    "ष": {"kind": "circle", "r": 9.5, "w": 4.2},
+    "ह": {"kind": "line", "ang": 90, "len": 20, "w": 1.8},
 })
-V_POS = {"अ": .2, "आ": .2, "ा": .2, "इ": .5, "ई": .5, "ि": .5, "ी": .5, "ए": .5, "े": .5, "ऐ": .5, "ै": .5,
-         "उ": .8, "ऊ": .8, "ु": .8, "ू": .8, "ऋ": .8, "ृ": .8, "ओ": .8, "ो": .8, "औ": .8, "ौ": .8}
-V_LONG = set("आाईीऊूएेऐैओोऔौ")
+
+# Swar nishaan: (stroke par jagah, nishaan ka prakar). dot=chhota, DOT=bada, dash=chhota tick, DASH=lamba tick
+V_MARK = {}
+for _vs, _pos, _kind in (
+    ("अ", .2, "dot"), ("आा", .2, "DOT"),
+    ("इि", .5, "dot"), ("ईी", .5, "DOT"), ("एेऍॅ", .5, "dash"), ("ऐै", .5, "DASH"), ("ऋृ", .5, "dot2"),
+    ("उु", .8, "dot"), ("ऊू", .8, "DOT"), ("ओोऑॉ", .8, "dash"), ("औौ", .8, "DASH"),
+):
+    for _v in _vs:
+        V_MARK[_v] = (_pos, _kind)
 
 
-def steno_svg(word):
-    x = y = 0.0
+def _dir(deg):
+    r = math.radians(deg)
+    return math.cos(r), math.sin(r)
+
+
+def _arc_ctrl(s):
+    mx, my = (s["x0"] + s["x1"]) / 2, (s["y0"] + s["y1"]) / 2
+    ln = math.hypot(s["x1"] - s["x0"], s["y1"] - s["y0"])
+    nx, ny = _dir(s["ang"] + 90)
+    k = s["bulge"] * ln * 0.55
+    return mx + nx * k, my + ny * k
+
+
+def _stroke_pt(s, t):
+    """Stroke par t (0..1) wala bindu, aur uska bahar/baayi taraf wala normal."""
+    if s["k"] == "circle":
+        a = math.atan2(s["y0"] - s["cy"], s["x0"] - s["cx"]) + 2 * math.pi * t
+        return s["cx"] + s["r"] * math.cos(a), s["cy"] + s["r"] * math.sin(a), math.cos(a), math.sin(a)
+    x0, y0, x1, y1 = s["x0"], s["y0"], s["x1"], s["y1"]
+    if s["k"] == "arc":
+        cx, cy = _arc_ctrl(s)
+        px = (1 - t) ** 2 * x0 + 2 * (1 - t) * t * cx + t * t * x1
+        py = (1 - t) ** 2 * y0 + 2 * (1 - t) * t * cy + t * t * y1
+        tx = 2 * (1 - t) * (cx - x0) + 2 * t * (x1 - cx)
+        ty = 2 * (1 - t) * (cy - y0) + 2 * t * (y1 - cy)
+    else:
+        px, py, tx, ty = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, x1 - x0, y1 - y0
+    ln = math.hypot(tx, ty) or 1.0
+    return px, py, -ty / ln, tx / ln
+
+
+def steno_word(word, show_vowels=True):
+    """Ek Hindi shabd ko shorthand ke SVG tukdon me badalta hai. Shuruaat (0,0) par, y neeche ki taraf."""
     strokes, marks, pending = [], [], []
+    cur = {"x": 0.0, "y": 0.0, "ang": 0.0}
 
-    def add_stroke(ch):
-        nonlocal x, y
+    def add_cons(ch):
         spec = STENO.get(ch[0])
         if not spec:
-            return
-        kind, ang, ln, heavy = spec
-        if kind == "circle":
-            strokes.append(("circle", x, y - 6, x, y - 6, False))
-            return
-        a = math.radians(ang)
-        x1, y1 = x + ln * math.cos(a), y + ln * math.sin(a)
-        strokes.append((kind, x, y, x1, y1, heavy))
-        x, y = x1, y1
-
-    def add_vowel(v, sign):
-        if v in ("a", "", None) or v not in V_POS:
-            return
-        item = (len(strokes) - 1, V_POS[v], v in V_LONG, sign)
-        (marks if strokes else pending).append(item)
+            return None
+        x, y = cur["x"], cur["y"]
+        if spec["kind"] == "circle":
+            nx, ny = _dir(cur["ang"] + 90)
+            r = spec["r"]
+            strokes.append({"k": "circle", "cx": x + nx * r, "cy": y + ny * r, "r": r, "w": spec["w"], "x0": x, "y0": y, "x1": x, "y1": y})
+            return len(strokes) - 1
+        ang, ln = spec["ang"], spec["len"]
+        ux, uy = _dir(ang)
+        s = {"k": "arc" if spec["kind"] == "arc" else "line", "x0": x, "y0": y, "x1": x + ux * ln, "y1": y + uy * ln, "w": spec["w"], "ang": ang}
+        if spec["kind"] == "arc":
+            s["bulge"] = spec["bulge"]
+        if spec["kind"] == "nasal":
+            nx, ny = _dir(ang + 90)
+            s["loop"] = (x + nx * 3.6, y + ny * 3.6, 3.6)
+        strokes.append(s)
+        cur.update(x=s["x1"], y=s["y1"], ang=ang)
+        return len(strokes) - 1
 
     for a in parse_aksaras(word):
         if "raw" in a:
             continue
+        last = None
         for c in a["cons"]:
-            add_stroke(c)
-        add_vowel(a["vowel"], 1)
-        for s in a["signs"]:
-            add_stroke("न" if s in "ंँ" else "ह")
-    if strokes:
-        marks += [(0, 0.1, lg, -1) for (_, _, lg, _) in pending]
-    pts = [(0.0, 0.0)]
-    for k, x0, y0, x1, y1, _ in strokes:
-        pts += [(x0, y0), (x1, y1)]
-    items = []
-    for k, x0, y0, x1, y1, heavy in strokes:
-        sw = 4.4 if heavy else 1.8
-        if k == "circle":
-            items.append(f'<circle cx="{x0:.1f}" cy="{y0:.1f}" r="6" stroke-width="1.8"/>')
-            pts += [(x0 - 6, y0 - 6), (x0 + 6, y0 + 6)]
-        elif k == "curve":
-            dx, dy = x1 - x0, y1 - y0
-            ln = math.hypot(dx, dy) or 1
-            cx, cy = (x0 + x1) / 2 - dy / ln * ln * 0.5, (y0 + y1) / 2 + dx / ln * ln * 0.5
-            items.append(f'<path d="M{x0:.1f} {y0:.1f} Q{cx:.1f} {cy:.1f} {x1:.1f} {y1:.1f}" stroke-width="{sw}"/>')
-            pts.append((cx, cy))
+            r = add_cons(c)
+            if r is not None:
+                last = r
+        v = a["vowel"]
+        if show_vowels and v in V_MARK:
+            pos, kind = V_MARK[v]
+            if a["cons"]:
+                if last is not None:
+                    marks.append((last, pos, kind, 1))
+            elif strokes:
+                marks.append((len(strokes) - 1, pos, kind, -1))
+            else:
+                pending.append((0, pos, kind, -1))
+        for sg in a["signs"]:
+            kind = "ring" if sg in "ंँ" else "colon"
+            idx = last if last is not None else (len(strokes) - 1 if strokes else 0)
+            (marks if strokes else pending).append((idx, 1.0, kind, 1))
+
+    if not strokes:
+        if not pending:
+            return None
+        strokes.append({"k": "line", "x0": 0.0, "y0": 0.0, "x1": 28.0, "y1": 0.0, "w": 1.2, "ang": 0, "ghost": True})
+    marks += pending
+
+    els, pts = [], []
+
+    def P(x, y):  # math (y upar) -> svg (y neeche)
+        pts.append((x, -y))
+        return f"{x:.1f} {-y:.1f}"
+
+    for s in strokes:
+        w = s["w"]
+        if s["k"] == "circle":
+            els.append(f'<circle cx="{s["cx"]:.1f}" cy="{-s["cy"]:.1f}" r="{s["r"]}" stroke-width="{w}"/>')
+            P(s["cx"] - s["r"], s["cy"] - s["r"])
+            P(s["cx"] + s["r"], s["cy"] + s["r"])
+            continue
+        extra = ' stroke-opacity=".35" stroke-dasharray="3 3"' if s.get("ghost") else ""
+        if s["k"] == "arc":
+            cx, cy = _arc_ctrl(s)
+            els.append(f'<path d="M{P(s["x0"], s["y0"])} Q{cx:.1f} {-cy:.1f} {P(s["x1"], s["y1"])}" stroke-width="{w}"/>')
+            for t in (0.25, 0.5, 0.75):
+                px, py, _, _ = _stroke_pt(s, t)
+                P(px, py)
         else:
-            items.append(f'<line x1="{x0:.1f}" y1="{y0:.1f}" x2="{x1:.1f}" y2="{y1:.1f}" stroke-width="{sw}"/>')
-    dots = []
-    for idx, frac, lg, side in marks:
-        if idx < 0 or idx >= len(strokes):
-            px, py = 0.0, 0.0
-        else:
-            k, x0, y0, x1, y1, _ = strokes[idx]
-            dx, dy = x1 - x0, y1 - y0
-            ln = math.hypot(dx, dy) or 1
-            px, py = x0 + dx * frac - dy / ln * 9 * side, y0 + dy * frac + dx / ln * 9 * side
-        dots.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{3.6 if lg else 2.2}" fill="currentColor" stroke="none"/>')
-        pts.append((px, py))
-    if not strokes and not dots:
-        return ""
-    minx, maxx = min(p[0] for p in pts) - 14, max(p[0] for p in pts) + 14
-    miny, maxy = min(p[1] for p in pts) - 14, max(p[1] for p in pts) + 14
-    w, h = maxx - minx, maxy - miny
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w:.0f}" height="{h:.0f}" viewBox="{minx:.1f} {miny:.1f} {w:.1f} {h:.1f}" '
-        f'stroke="currentColor" fill="none" stroke-linecap="round">{"".join(items)}{"".join(dots)}</svg>'
+            els.append(f'<path d="M{P(s["x0"], s["y0"])} L{P(s["x1"], s["y1"])}" stroke-width="{w}"{extra}/>')
+        if "loop" in s:
+            lx, ly, lr = s["loop"]
+            els.append(f'<circle cx="{lx:.1f}" cy="{-ly:.1f}" r="{lr}" stroke-width="1.6"/>')
+            P(lx - lr, ly - lr)
+            P(lx + lr, ly + lr)
+
+    for idx, pos, kind, side in marks:
+        s = strokes[idx]
+        px, py, nx, ny = _stroke_pt(s, pos)
+        sd = 1 if s["k"] == "circle" else side
+        tx, ty = ny, -nx
+        if kind in ("dot", "DOT"):
+            r = 2.3 if kind == "dot" else 4.0
+            mx, my = px + nx * sd * (6 + r), py + ny * sd * (6 + r)
+            els.append(f'<circle cx="{mx:.1f}" cy="{-my:.1f}" r="{r}" fill="currentColor" stroke="none"/>')
+            P(mx - r, my - r)
+            P(mx + r, my + r)
+        elif kind == "dot2":
+            for k in (-1, 1):
+                mx, my = px + nx * sd * 8 + tx * 3.6 * k, py + ny * sd * 8 + ty * 3.6 * k
+                els.append(f'<circle cx="{mx:.1f}" cy="{-my:.1f}" r="2" fill="currentColor" stroke="none"/>')
+                P(mx - 2, my - 2)
+                P(mx + 2, my + 2)
+        elif kind in ("dash", "DASH"):
+            ln = 8 if kind == "dash" else 15
+            ax, ay = px + nx * sd * 3.5, py + ny * sd * 3.5
+            els.append(f'<path d="M{P(ax, ay)} L{P(ax + nx * sd * ln, ay + ny * sd * ln)}" stroke-width="2.2"/>')
+        elif kind == "ring":
+            mx, my = px + nx * sd * 9, py + ny * sd * 9
+            els.append(f'<circle cx="{mx:.1f}" cy="{-my:.1f}" r="2.8" stroke-width="1.5"/>')
+            P(mx - 3, my - 3)
+            P(mx + 3, my + 3)
+        elif kind == "colon":
+            for d in (7, 13):
+                mx, my = px + nx * sd * d, py + ny * sd * d
+                els.append(f'<circle cx="{mx:.1f}" cy="{-my:.1f}" r="1.9" fill="currentColor" stroke="none"/>')
+                P(mx - 2, my - 2)
+                P(mx + 2, my + 2)
+
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return {"els": els, "bbox": (min(xs), min(ys), max(xs), max(ys))}
+
+
+def steno_cards_svg(items, maxw=880, fixed=None, pad=16, gap=12, label_h=28, ink=STENO_INK):
+    """items: [(label, steno_word(...))] -> (svg_string, width, height). Card seedhe, saaf, light/dark dono me dikhte hain."""
+    cards, x, y, row_h, tot_w = [], 0.0, 0.0, 0.0, 0.0
+    for label, d in items:
+        bx0, by0, bx1, by1 = d["bbox"]
+        bw, bh = bx1 - bx0, by1 - by0
+        cw, ch = fixed if fixed else (max(84.0, bw + 2 * pad), max(84.0, bh + 2 * pad + label_h))
+        if x > 0 and x + cw > maxw:
+            x, y, row_h = 0.0, y + row_h + gap, 0.0
+        ox = x + (cw - bw) / 2 - bx0
+        oy = y + (ch - label_h - bh) / 2 - by0
+        guide_y = oy  # shabd ki shuruaat wali rekha (likhne ki line)
+        cards.append(
+            f'<rect x="{x:.1f}" y="{y:.1f}" width="{cw:.1f}" height="{ch:.1f}" rx="14" fill="#ffffff" stroke="#f1b8d0" stroke-width="1.2"/>'
+            f'<line x1="{x + 8:.1f}" y1="{guide_y:.1f}" x2="{x + cw - 8:.1f}" y2="{guide_y:.1f}" stroke="#f6cfe0" stroke-width="1" stroke-dasharray="3 4"/>'
+            f'<g transform="translate({ox:.1f} {oy:.1f})" stroke="{ink}" color="{ink}" fill="none" stroke-linecap="round" stroke-linejoin="round">{"".join(d["els"])}</g>'
+            f'<text x="{x + cw / 2:.1f}" y="{y + ch - 9:.1f}" text-anchor="middle" font-size="15" fill="#7a4f6d" '
+            f'font-family="\'Noto Sans Devanagari\',\'Nirmala UI\',Mangal,\'Kohinoor Devanagari\',Arial,sans-serif">{html.escape(label)}</text>'
+        )
+        x += cw + gap
+        row_h = max(row_h, ch)
+        tot_w = max(tot_w, x - gap)
+    W, H = max(tot_w, 1.0), y + row_h
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" role="img" width="{W:.0f}" height="{H:.0f}" viewBox="0 0 {W:.1f} {H:.1f}">'
+        f'{"".join(cards)}</svg>'
     )
+    return svg, W, H
 
 
-def steno_html(text):
-    cells = []
+def steno_page(text, show_vowels=True):
+    items = []
     for w in text.split():
-        svg = steno_svg(w)
-        if svg:
-            cells.append(
-                f'<div style="text-align:center;margin:6px 12px;padding:8px 10px;border-radius:14px;'
-                f'background:rgba(255,126,179,.08);border:1px solid rgba(255,126,179,.25)">{svg}'
-                f'<div style="font-size:.85rem;opacity:.75">{html.escape(w)}</div></div>'
-            )
-    return '<div style="display:flex;flex-wrap:wrap;align-items:flex-end">' + "".join(cells) + "</div>"
+        d = steno_word(w, show_vowels)
+        if d:
+            items.append((w, d))
+    return steno_cards_svg(items) if items else None
+
+
+def steno_chart(kind):
+    if kind == "cons":
+        labels, cols = list("कखगघङपफबभमचछजझञटठडढणतथदधनयरलवशषसह"), 5
+    else:
+        labels, cols = ["का", "कि", "की", "कु", "कू", "के", "कै", "को", "कौ", "कं", "कः"], 6
+    items = [(c, steno_word(c)) for c in labels]
+    cw, ch = 112, 122
+    return steno_cards_svg(items, maxw=cols * cw + (cols - 1) * 12, fixed=(cw, ch))
+
+
+def show_svg(svg, w):
+    """SVG ko pakka dikhao: pehle st.image, na chale to <img> data-URI."""
+    try:
+        st.image(svg, width=int(min(w, 1100)))
+    except Exception:  # noqa: BLE001
+        b64 = base64.b64encode(svg.encode("utf-8")).decode()
+        st.markdown(f'<img src="data:image/svg+xml;base64,{b64}" style="max-width:100%">', unsafe_allow_html=True)
 
 
 # ----------------------------------------------------------------------------
@@ -1278,17 +1420,39 @@ with t_steno:
             "Mushkil jodakshar me kabhi kabhi font ke hisaab se thoda farak ho sakta hai."
         )
     with s_tab:
-        st.html(steno_html(steno_in))
+        show_v = st.toggle(
+            "Swar / matra ke nishaan dikhao",
+            value=True,
+            help="Band karoge to sirf vyanjan ki lakeerein banengi. Tez likhne ke liye yahi 'skeleton' roop chalta hai.",
+        )
+        page = steno_page(steno_in, show_v)
+        if page:
+            svg_s, w_s, _ = page
+            show_svg(svg_s, w_s)
+            st.download_button("⬇️ Shorthand image (.svg)", svg_s.encode("utf-8"), "shorthand.svg", "image/svg+xml")
+        else:
+            st.info("Upar Hindi shabd likho, yahan unke chinh bann jayenge.")
         st.warning(
             "Ye **practice ke liye banaya gaya saral (illustrative) shorthand** hai, kisi board/exam ki official Hindi aashulipi "
             "ke chinh nahi. Exam ke liye apni steno book ke chinh hi use karo."
         )
-        with st.expander("Is chinh-paddhati ka niyam"):
+        with st.expander("📖 Chinh chart: har akshar kaise likhna hai"):
+            st.markdown("**Vyanjan** (har akshar pichhle akshar ke ant se shuru hota hai)")
+            c_svg, c_w, _ = steno_chart("cons")
+            show_svg(c_svg, c_w)
+            st.markdown("**Matra / chinh** (yahan 'क' par lagakar dikhaye hain)")
+            v_svg, v_w, _ = steno_chart("vowel")
+            show_svg(v_svg, v_w)
             st.markdown(
-                "- **Disha (varg ke hisaab se):** क-वर्ग seedhi lakeer, च-वर्ग dhalan, ट-वर्ग neeche, त-वर्ग baayi dhalan, प-वर्ग upar dhalan.\n"
-                "- **Mota/patla:** ग, ज, ड, द, ब jaise ghosh varn **mote**; baaki **patle**. Mahaprann (ख, छ...) **lambe**.\n"
-                "- **Nasal** (ङ ञ ण न म): chhota mode hua chinh. **स:** chhota gola. **य व ल:** mode hue chinh. **र:** chhoti upar ki lakeer. **ह:** chhota tick.\n"
-                "- **Matra:** bindi. Chhoti matra = **chhoti bindi**, badi matra = **badi bindi**. Jagah: अ/आ shuruaat, इ/ई/ए/ऐ beech, उ/ऊ/ओ/औ ant ke paas."
+                "- **Disha (varg ke hisaab se):** क-वर्ग seedhi (—), प-वर्ग halki upar dhalan, च-वर्ग tez upar dhalan (/), "
+                "ट-वर्ग seedhi neeche (|), त-वर्ग tirchhi neeche (\\).\n"
+                "- **Varg me 5 akshar:** 1) patli chhoti 2) patli **lambi** (mahaprann) 3) **moti** chhoti (ghosh) 4) **moti lambi** 5) nasal: chhoti lakeer, shuru me chhota gola.\n"
+                "- **य:** neeche jhuka chhota chaap, **र:** upar ubhra chaap, **ल:** khada chaap jo baayin taraf jhuka hai, **व:** khada chaap jo daayin taraf jhuka hai.\n"
+                "- **स:** chhota gola, **श:** bada gola, **ष:** bada **mota** gola. **ह:** chhoti upar ki tick.\n"
+                "- **Swar:** lakeer ke paas nishaan. Jagah: अ/आ shuruaat, इ/ई/ए/ऐ beech, उ/ऊ/ओ/औ ant ke paas. "
+                "Chhota bindu = chhota swar, bada bindu = lamba swar, chhoti tick = ए/ओ, lambi tick = ऐ/औ.\n"
+                "- **ं / ँ:** lakeer ke ant par chhota khali gola. **ः:** ant par do bindu. **ऋ/ृ:** do chhote bindu.\n"
+                "- **Sirf swar wale shabd** (jaise आ) ek halki dotted aadhar-lakeer par likhe jaate hain. Nukta alag se nahi dikhaya jata."
             )
     with r_tab:
         rm = to_roman(steno_in)
