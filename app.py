@@ -423,49 +423,100 @@ def autosave():
         ss._save_err = True
 
 
+ADMIN_USER = "admin"
+# Admin ka starting password. Behtar hai ki server par ADMIN_PASSWORD environment variable set karo.
+ADMIN_DEFAULT_PW = os.environ.get("ADMIN_PASSWORD", "admin15mater")
+
+
+def ensure_admin():
+    """Admin account pehli baar apne aap ban jata hai (password hash ho kar save hota hai)."""
+    users = load_users()
+    if ADMIN_USER not in users:
+        users[ADMIN_USER] = {**hash_pw(ADMIN_DEFAULT_PW), "name": "Admin", "created": today().isoformat(), "fails": 0, "locked_until": 0}
+        save_users(users)
+
+
+def is_admin():
+    return ss.get("user") == ADMIN_USER
+
+
+LOGIN_SCENE = """
+<style>
+.lv-scene {position: relative; height: 190px; max-width: 420px; margin: .2rem auto 0; overflow: hidden;}
+.lv-char {position: absolute; bottom: 8px; font-size: 4.6rem; line-height: 1; filter: drop-shadow(0 6px 8px rgba(200,80,130,.25));}
+.lv-boy {left: 50%; margin-left: -88px; animation: lv-boy 9s ease-in-out infinite;}
+.lv-girl {left: 50%; margin-left: 8px; animation: lv-girl 9s ease-in-out infinite;}
+.lv-kiss {position: absolute; left: 50%; bottom: 62px; margin-left: -14px; font-size: 1.7rem; opacity: 0;
+          animation: lv-kiss 9s ease-in-out infinite;}
+.lv-heart {position: absolute; left: 50%; top: 26px; width: 38px; height: 38px; margin-left: -19px; background: #ff3d7f;
+           transform: rotate(-45deg) scale(0); opacity: 0; animation: lv-heart 9s ease-in-out infinite;
+           box-shadow: 0 0 22px rgba(255,61,127,.55);}
+.lv-heart::before, .lv-heart::after {content: ""; position: absolute; width: 38px; height: 38px; background: #ff3d7f; border-radius: 50%;}
+.lv-heart::before {top: -19px; left: 0;}
+.lv-heart::after {left: 19px; top: 0;}
+.lv-mini {position: absolute; bottom: 90px; font-size: 1.1rem; opacity: 0; animation: lv-mini 9s ease-out infinite;}
+.lv-mini.a {left: 38%; animation-delay: .15s;} .lv-mini.b {left: 50%; animation-delay: .45s;} .lv-mini.c {left: 60%; animation-delay: .3s;}
+@keyframes lv-boy {
+  0% {transform: translateX(-150px) rotate(0);} 38% {transform: translateX(0) rotate(0);}
+  46%, 74% {transform: translateX(14px) rotate(9deg);} 84%, 100% {transform: translateX(-150px) rotate(0);}}
+@keyframes lv-girl {
+  0% {transform: translateX(150px) rotate(0);} 38% {transform: translateX(0) rotate(0);}
+  46%, 74% {transform: translateX(-14px) rotate(-9deg);} 84%, 100% {transform: translateX(150px) rotate(0);}}
+@keyframes lv-kiss {0%, 44% {opacity: 0; transform: scale(.3);} 50% {opacity: 1; transform: scale(1.25);} 58%, 72% {opacity: 1; transform: scale(1);} 80%, 100% {opacity: 0;}}
+@keyframes lv-heart {
+  0%, 46% {transform: rotate(-45deg) scale(0); opacity: 0; top: 40px;}
+  58% {transform: rotate(-45deg) scale(1.25); opacity: 1; top: 18px;}
+  66% {transform: rotate(-45deg) scale(1); opacity: 1; top: 16px;}
+  72% {transform: rotate(-45deg) scale(1.15); opacity: 1;}
+  78% {transform: rotate(-45deg) scale(1); opacity: 1;}
+  88%, 100% {transform: rotate(-45deg) scale(1.1); opacity: 0; top: -10px;}}
+@keyframes lv-mini {0%, 50% {opacity: 0; transform: translateY(0);} 60% {opacity: 1;} 85%, 100% {opacity: 0; transform: translateY(-70px);}}
+@media (max-width: 480px) {.lv-scene {height: 160px;} .lv-char {font-size: 3.6rem;} .lv-boy {margin-left: -70px;} .lv-girl {margin-left: 6px;}}
+@media (prefers-reduced-motion: reduce) {
+  .lv-boy, .lv-girl, .lv-kiss, .lv-heart, .lv-mini {animation: none;}
+  .lv-boy {transform: translateX(10px) rotate(9deg);} .lv-girl {transform: translateX(-10px) rotate(-9deg);}
+  .lv-heart {transform: rotate(-45deg) scale(1); opacity: 1; top: 16px;} .lv-kiss {opacity: 1;}}
+</style>
+<div class="lv-scene" aria-hidden="true">
+  <div class="lv-heart"></div>
+  <div class="lv-mini a">💖</div><div class="lv-mini b">💗</div><div class="lv-mini c">💕</div>
+  <div class="lv-char lv-boy">👦</div>
+  <div class="lv-kiss">💋</div>
+  <div class="lv-char lv-girl">👧</div>
+</div>
+"""
+
+
 def render_login():
+    ensure_admin()
     st.markdown(
         "<style>section[data-testid='stSidebar'], [data-testid='stSidebarCollapsedControl'], "
         "[data-testid='collapsedControl'] {display: none;}</style>"
-        '<div class="login-hero"><div class="login-logo">💖</div><h1>Meri Daily App</h1>'
+        + LOGIN_SCENE
+        + '<div class="login-hero"><h1>Meri Daily App</h1>'
         "<p>Kaam, kharcha, aadatein aur pyaar, sab ek jagah.</p></div>",
         unsafe_allow_html=True,
     )
     _, mid, _ = st.columns([1, 1.6, 1])
     with mid:
         with st.container(border=True):
-            t_in, t_up = st.tabs(["🔐 Login", "✨ Naya account"])
-            with t_in:
-                with st.form("login_form"):
-                    u = st.text_input("Username", placeholder="jaise: rahul_01")
-                    p = st.text_input("Password", type="password")
-                    go = st.form_submit_button("Login", type="primary", width="stretch")
-                if go:
-                    if not u.strip() or not p:
-                        st.warning("Username aur password dono bharo.")
-                    else:
-                        ok, res = login(u, p)
-                        if ok:
-                            start_session(res)
-                        else:
-                            st.error(res)
-            with t_up:
-                with st.form("signup_form"):
-                    nm = st.text_input("Tumhara naam (optional)", placeholder="Rahul")
-                    u2 = st.text_input("Username chuno", placeholder="a-z, 0-9, _ (3 se 20)")
-                    p1 = st.text_input("Password (6+ akshar)", type="password")
-                    p2 = st.text_input("Password dobara", type="password")
-                    go2 = st.form_submit_button("Account banao", type="primary", width="stretch")
-                if go2:
-                    ok, res = signup(u2, p1, p2, nm)
+            st.markdown("#### 🔐 Login")
+            with st.form("login_form"):
+                u = st.text_input("Username", placeholder="jaise: rahul_01")
+                p = st.text_input("Password", type="password")
+                go = st.form_submit_button("Login", type="primary", width="stretch")
+            if go:
+                if not u.strip() or not p:
+                    st.warning("Username aur password dono bharo.")
+                else:
+                    ok, res = login(u, p)
                     if ok:
-                        ss.my_name = nm.strip()
                         start_session(res)
                     else:
                         st.error(res)
         st.caption(
-            "🔒 Password seedha save nahi hota, sirf uska hash. Password bhool gaye to wapas nahi mil sakta, "
-            "isliye yaad rakho. Har account ka data alag rehta hai."
+            "🔒 Naya account sirf admin bana sakta hai. Account chahiye to admin se kaho. "
+            "Password seedha save nahi hota, sirf uska hash."
         )
 
 
@@ -544,6 +595,8 @@ PAGES = {
     "🖋️ Hindi Steno": "steno", "📅 Khaas Dates": "dates", "🌸 Cycle": "cycle", "📝 Notes": "notes",
     "💌 Romantic": "love", "🗣️ Baat-Cheet": "talk",
 }
+if is_admin():
+    PAGES["🛡️ Admin"] = "admin"
 ss.setdefault("page", "🏠 Home")
 if hasattr(st, "pills"):
     _pick = st.pills("Menu", list(PAGES), selection_mode="single", default=list(PAGES)[0], key="nav", label_visibility="collapsed")
@@ -1958,6 +2011,58 @@ if cur == "talk":
         with st.expander(title):
             st.markdown(body)
     st.caption("Ye general tips hain. Har rishta alag hota hai, apni jodi ke hisaab se badlo. 💖")
+
+# ----------------------------------------------------------------------------
+# Admin panel (sirf admin ko dikhta hai)
+# ----------------------------------------------------------------------------
+if cur == "admin" and is_admin():
+    st.subheader("🛡️ Admin panel")
+    t_new, t_all = st.tabs(["➕ Naya account banao", "👥 Saare accounts"])
+    with t_new:
+        with st.form("admin_new", clear_on_submit=True):
+            a_nm = st.text_input("Naam (optional)", placeholder="Rahul")
+            a_u = st.text_input("Username", placeholder="a-z, 0-9, _ (3 se 20)")
+            a_p1 = st.text_input("Password (6+ akshar)", type="password")
+            a_p2 = st.text_input("Password dobara", type="password")
+            a_go = st.form_submit_button("Account banao", type="primary", width="stretch")
+        if a_go:
+            ok_a, res_a = signup(a_u, a_p1, a_p2, a_nm)
+            if ok_a:
+                st.success(f"Account ban gaya: @{res_a}. Ye username aur password us vyakti ko de do.")
+            else:
+                st.error(res_a)
+    with t_all:
+        all_users = load_users()
+        st.dataframe(
+            pd.DataFrame([{"Username": k, "Naam": v.get("name", ""), "Banaya": v.get("created", "")} for k, v in all_users.items()]),
+            width="stretch", hide_index=True,
+        )
+        others = [k for k in all_users if k != ADMIN_USER]
+        if not others:
+            st.info("Abhi koi aur account nahi hai.")
+        else:
+            pick_u = st.selectbox("Account chuno", others)
+            with st.form("admin_reset", clear_on_submit=True):
+                new_p = st.text_input("Naya password (6+ akshar)", type="password")
+                reset_go = st.form_submit_button("🔑 Password reset karo", width="stretch")
+            if reset_go:
+                if len(new_p) < 6:
+                    st.error("Password kam se kam 6 akshar ka rakho.")
+                else:
+                    all_users[pick_u].update(hash_pw(new_p))
+                    all_users[pick_u].update({"fails": 0, "locked_until": 0})
+                    save_users(all_users)
+                    st.success(f"@{pick_u} ka password badal gaya.")
+            sure = st.checkbox(f"Pakka @{pick_u} ka account aur uska saara data delete karna hai?")
+            if st.button("🗑️ Account delete karo", disabled=not sure):
+                all_users.pop(pick_u, None)
+                save_users(all_users)
+                try:
+                    user_file(pick_u).unlink(missing_ok=True)
+                except OSError:
+                    pass
+                st.success(f"@{pick_u} delete ho gaya.")
+                st.rerun()
 
 # Auto-save (sabse ant me)
 autosave()
