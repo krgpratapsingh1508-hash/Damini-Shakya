@@ -1,18 +1,25 @@
 import base64
 import calendar
+import hashlib
+import hmac
 import html
 import json
 import math
+import os
 import random
 import re
+import secrets
+import tempfile
+import time
 import unicodedata
 import urllib.parse
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="Meri Daily App", page_icon="💖", layout="wide")
+st.set_page_config(page_title="Meri Daily App", page_icon="💖", layout="wide", initial_sidebar_state="expanded")
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -32,19 +39,70 @@ st.markdown(
     """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
-html, body, [class*="css"], .stMarkdown, button, input, textarea {font-family: 'Poppins', sans-serif !important;}
-.block-container {padding-top: 1.4rem; max-width: 1150px;}
+:root {--pink:#ff5f8f; --violet:#b388eb; --ink:#3b1d33; --line:rgba(255,95,143,.24);}
+.stApp {font-family: 'Poppins', sans-serif;}
+/* ---- Theme (config.toml ki zaroorat nahi) ---- */
+:root, .stApp {color-scheme: light;}
+.stApp {background: #fff7fb; color: var(--ink); accent-color: #ff5f8f;}
+.stApp p, .stApp label, .stApp li, .stApp h1, .stApp h2, .stApp h3, .stApp h4,
+[data-testid="stMarkdownContainer"], [data-testid="stWidgetLabel"] p, [data-testid="stCaptionContainer"], [data-testid="stMetricValue"], [data-testid="stMetricLabel"] {color: var(--ink);}
+input, textarea, [data-baseweb="select"] > div, [data-baseweb="input"], [data-baseweb="textarea"], [data-baseweb="base-input"] {
+    background: #fff !important; color: var(--ink) !important;}
+[data-baseweb="popover"] ul, [data-baseweb="popover"] li, [data-baseweb="calendar"] {background: #fff !important; color: var(--ink) !important;}
+[data-testid="stProgress"] [role="progressbar"] > div > div {background: linear-gradient(90deg,#ff5f8f,#b388eb) !important;}
+input, textarea, button {font-family: inherit !important;}
+.block-container {padding-top: 1rem; max-width: 1180px;}
+header[data-testid="stHeader"] {background: transparent;}
+#MainMenu, footer {visibility: hidden;}
+section[data-testid="stSidebar"] {background: linear-gradient(180deg,#fff0f6 0%,#f4eaff 100%); border-right: 1px solid var(--line);}
+
+/* ---- Hero ---- */
 .hero {position: relative; overflow: hidden;
        background: linear-gradient(120deg,#ff5f8f 0%,#ff8fb1 40%,#b388eb 100%);
        background-size: 200% 200%; animation: flow 10s ease infinite;
-       padding: 1.7rem 2rem; border-radius: 26px; color: #fff; margin-bottom: 1.2rem;
-       box-shadow: 0 12px 30px rgba(255,95,143,.32);}
-.hero h1 {margin: 0; font-size: 2.1rem; color: #fff; font-weight: 700;}
-.hero p {margin: .4rem 0 0 0; opacity: .96; font-size: 1.02rem;}
-.hero::after {content: "💖 💕 ✨ 💗"; position: absolute; right: 22px; top: 16px; font-size: 1.6rem;
-              letter-spacing: 8px; opacity: .55; animation: floaty 4s ease-in-out infinite;}
+       padding: 1.5rem 2rem 1.6rem; border-radius: 26px; color: #fff; margin-bottom: 1rem;
+       box-shadow: 0 12px 30px rgba(255,95,143,.30);}
+.hero h1 {margin: .55rem 0 0 0; font-size: 2rem; color: #fff; font-weight: 700; line-height: 1.2;}
+.hero p {margin: .35rem 0 0 0; opacity: .96; font-size: 1rem;}
+.hero .chip {display: inline-block; background: rgba(255,255,255,.22); padding: .2rem .8rem; border-radius: 999px;
+             font-size: .82rem; font-weight: 500; backdrop-filter: blur(4px);}
+.hero, .hero h1, .hero p, .hero .chip {color: #fff;}
+.hero::after {content: "💖 💕 ✨ 💗"; position: absolute; right: 22px; top: 16px; font-size: 1.5rem;
+              letter-spacing: 8px; opacity: .5; animation: floaty 4s ease-in-out infinite;}
 @keyframes flow {0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
 @keyframes floaty {0%,100%{transform: translateY(0)}50%{transform: translateY(-8px)}}
+
+/* ---- Navigation pills ---- */
+[data-testid="stPills"] button {border-radius: 999px !important; font-weight: 500; padding: .35rem .95rem;
+                                border: 1px solid var(--line) !important; background: rgba(255,255,255,.75);
+                                transition: all .15s ease;}
+[data-testid="stPills"] button:hover {border-color: var(--pink) !important; transform: translateY(-1px);}
+[data-testid="stPills"] button[aria-checked="true"], [data-testid="stPills"] button[aria-pressed="true"] {
+    background: linear-gradient(90deg,#ff5f8f,#b388eb) !important; color: #fff !important; border-color: transparent !important;
+    box-shadow: 0 6px 14px rgba(255,95,143,.28);}
+
+/* ---- Buttons (ek hi system) ---- */
+.stButton > button, .stDownloadButton > button, .stFormSubmitButton > button, .stLinkButton > a {
+    border-radius: 14px; font-weight: 600; min-height: 2.75rem; border: 1.5px solid var(--line);
+    background: #fff; color: var(--ink); transition: all .15s ease;}
+.stButton > button:hover, .stDownloadButton > button:hover, .stFormSubmitButton > button:hover, .stLinkButton > a:hover {
+    transform: translateY(-1px); border-color: var(--pink); color: var(--pink); box-shadow: 0 8px 18px rgba(255,95,143,.25);}
+.stButton > button:active, .stFormSubmitButton > button:active {transform: translateY(0); box-shadow: none;}
+.stButton > button:focus-visible, .stFormSubmitButton > button:focus-visible {outline: 3px solid rgba(255,95,143,.4); outline-offset: 2px;}
+.stButton > button[kind="primary"], .stFormSubmitButton > button[kind="primaryFormSubmit"],
+button[data-testid="stBaseButton-primary"], button[data-testid="stBaseButton-primaryFormSubmit"] {
+    background: linear-gradient(90deg,#ff5f8f,#b388eb); border: 0; color: #fff;}
+.stButton > button[kind="primary"]:hover, .stFormSubmitButton > button[kind="primaryFormSubmit"]:hover,
+button[data-testid="stBaseButton-primary"]:hover, button[data-testid="stBaseButton-primaryFormSubmit"]:hover {color: #fff; filter: brightness(1.06);}
+.stButton > button[kind="primary"] p, .stFormSubmitButton > button[kind="primaryFormSubmit"] p,
+button[data-testid="stBaseButton-primary"] p, button[data-testid="stBaseButton-primaryFormSubmit"] p {color: #fff;}
+[data-testid="stPills"] button[aria-checked="true"] p, [data-testid="stPills"] button[aria-pressed="true"] p {color: #fff !important;}
+.stButton > button:disabled, .stFormSubmitButton > button:disabled {opacity: .45; transform: none; box-shadow: none;}
+
+/* ---- Inputs / cards ---- */
+input, textarea, [data-baseweb="select"] > div {border-radius: 12px !important;}
+div[data-testid="stMetric"] {background: rgba(255,126,179,.09); padding: .7rem 1rem; border-radius: 16px;
+                             border: 1px solid rgba(255,126,179,.22);}
 .msgcard {background: linear-gradient(135deg,#fff0f5,#f3e8ff); color: #4a2040;
           border-radius: 22px; padding: 1.4rem 1.6rem; font-size: 1.1rem; line-height: 1.7;
           border: 1px solid #f5c2d8; box-shadow: 0 6px 18px rgba(200,100,150,.20); margin: .6rem 0 1rem 0;}
@@ -58,11 +116,22 @@ html, body, [class*="css"], .stMarkdown, button, input, textarea {font-family: '
 .stTabs [data-baseweb="tab-list"] {gap: 6px; flex-wrap: wrap;}
 .stTabs [data-baseweb="tab"] {border-radius: 14px; padding: 8px 14px; font-weight: 500;}
 .stTabs [aria-selected="true"] {background: rgba(255,126,179,.22);}
-.stButton > button, .stDownloadButton > button, .stLinkButton > a {border-radius: 14px; transition: all .15s ease;}
-.stButton > button:hover, .stLinkButton > a:hover {transform: translateY(-1px); box-shadow: 0 6px 14px rgba(255,95,143,.28);}
-.stButton > button[kind="primary"] {background: linear-gradient(90deg,#ff5f8f,#b388eb); border: 0; color: #fff;}
-div[data-testid="stMetric"] {background: rgba(255,126,179,.09); padding: .7rem 1rem; border-radius: 16px;
-                             border: 1px solid rgba(255,126,179,.20);}
+
+/* ---- Sidebar user card ---- */
+.ucard {display: flex; gap: .8rem; align-items: center; padding: .8rem 1rem; border-radius: 18px; background: #fff;
+        border: 1px solid var(--line); box-shadow: 0 6px 16px rgba(200,100,150,.12); margin-bottom: .4rem; color: var(--ink);}
+.ucard .avatar {width: 46px; height: 46px; border-radius: 50%; flex: none; display: grid; place-items: center;
+                background: linear-gradient(135deg,#ff5f8f,#b388eb); color: #fff; font-weight: 700; font-size: 1.2rem;}
+.ucard .muted {opacity: .6; font-size: .82rem;}
+
+/* ---- Login ---- */
+.login-hero {text-align: center; margin: 1.2rem 0 1.2rem;}
+.login-logo {font-size: 3.4rem; animation: floaty 3s ease-in-out infinite;}
+.login-hero h1 {margin: .2rem 0 0; font-size: 2.3rem; font-weight: 700;
+                background: linear-gradient(90deg,#ff5f8f,#b388eb); -webkit-background-clip: text; -webkit-text-fill-color: transparent;}
+.login-hero p {margin: .3rem 0 0; opacity: .75;}
+
+/* ---- Calendar ---- */
 table.cal {border-collapse: separate; border-spacing: 3px; width: 100%; text-align: center; font-size: .85rem;}
 table.cal th {opacity: .7; font-weight: 600; padding: 2px;}
 table.cal td {padding: 6px 0; border-radius: 10px; color: inherit; background: rgba(128,128,128,.12);}
@@ -72,15 +141,17 @@ table.cal td.pp {background: #ffc2d6; color: #4a2040; font-weight: 600;}
 table.cal td.pms {background: #e1d3f7; color: #3a2060;}
 table.cal td.ov {background: #c9efd8; color: #1f4a35;}
 table.cal td.t {outline: 2px solid #ff5f8f; outline-offset: 1px; font-weight: 700;}
-@media (max-width: 640px) {
-  .hero {padding: 1.2rem 1.2rem;}
-  .hero h1 {font-size: 1.5rem;}
-  .hero::after {display: none;}
-  .timer {font-size: 3rem !important;}
-}
 .timer {font-size: 4.2rem; font-weight: 700; text-align: center; margin: .2rem 0;
         background: linear-gradient(90deg,#ff5f8f,#b388eb); -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;}
+@media (max-width: 640px) {
+  .block-container {padding-left: .8rem; padding-right: .8rem;}
+  .hero {padding: 1.1rem 1.2rem;}
+  .hero h1 {font-size: 1.45rem;}
+  .hero::after {display: none;}
+  .timer {font-size: 3rem;}
+  .login-hero h1 {font-size: 1.8rem;}
+}
 </style>
 """,
     unsafe_allow_html=True,
@@ -163,6 +234,9 @@ DEFAULTS = {
 for k, v in DEFAULTS.items():
     st.session_state.setdefault(k, v)
 ss = st.session_state
+for _k in ("steno_in", "steno_sys", "steno_vow", "mode_pick"):  # page badalne par bhi yaad rahe
+    if _k in ss:
+        ss[_k] = ss[_k]
 
 
 def commit_tables():
@@ -208,53 +282,284 @@ def restore(data):
 
 
 # ----------------------------------------------------------------------------
+# Accounts (login / signup) + auto-save
+# ----------------------------------------------------------------------------
+USER_RE = re.compile(r"^[a-z0-9_]{3,20}$")
+PBKDF2_ITERS = 200_000
+
+
+def data_dir():
+    """Data folder. Likhna na ho sake to temp folder."""
+    for base in (Path(__file__).resolve().parent / "app_data", Path(tempfile.gettempdir()) / "meri_app_data"):
+        try:
+            base.mkdir(parents=True, exist_ok=True)
+            probe = base / ".w"
+            probe.write_text("1")
+            return base
+        except OSError:
+            continue
+    raise OSError("Data folder nahi ban paya")
+
+
+def _write_json(path, obj):
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _read_json(path, default):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def load_users():
+    return _read_json(data_dir() / "users.json", {})
+
+
+def save_users(users):
+    _write_json(data_dir() / "users.json", users)
+
+
+def hash_pw(pw, salt=None):
+    salt = salt or secrets.token_bytes(16)
+    dk = hashlib.pbkdf2_hmac("sha256", pw.encode("utf-8"), salt, PBKDF2_ITERS)
+    return {"salt": salt.hex(), "hash": dk.hex(), "iters": PBKDF2_ITERS}
+
+
+def check_pw(pw, rec):
+    dk = hashlib.pbkdf2_hmac("sha256", pw.encode("utf-8"), bytes.fromhex(rec["salt"]), int(rec["iters"]))
+    return hmac.compare_digest(dk.hex(), rec["hash"])
+
+
+def signup(username, pw, pw2, name=""):
+    u = username.strip().lower()
+    if not USER_RE.match(u):
+        return False, "Username 3-20 akshar ka ho: sirf a-z, 0-9 aur _ (underscore)."
+    if len(pw) < 6:
+        return False, "Password kam se kam 6 akshar ka rakho."
+    if pw != pw2:
+        return False, "Dono password alag hain."
+    users = load_users()
+    if u in users:
+        return False, "Ye username pehle se hai, doosra chuno."
+    users[u] = {**hash_pw(pw), "name": name.strip(), "created": today().isoformat(), "fails": 0, "locked_until": 0}
+    save_users(users)
+    return True, u
+
+
+def login(username, pw):
+    u = username.strip().lower()
+    users = load_users()
+    rec = users.get(u)
+    bad = "Username ya password galat hai."
+    if not rec:
+        time.sleep(0.6)
+        return False, bad
+    wait = int(rec.get("locked_until", 0) - time.time())
+    if wait > 0:
+        return False, f"Bahut galat koshish. {wait} second baad dobara try karo."
+    if check_pw(pw, rec):
+        if rec.get("fails"):
+            rec["fails"] = 0
+            save_users(users)
+        return True, u
+    rec["fails"] = int(rec.get("fails", 0)) + 1
+    if rec["fails"] >= 5:
+        rec["fails"], rec["locked_until"] = 0, time.time() + 120
+    save_users(users)
+    time.sleep(0.6)
+    return False, bad
+
+
+def change_password(username, old, new, new2):
+    users = load_users()
+    rec = users.get(username)
+    if not rec or not check_pw(old, rec):
+        return False, "Purana password galat hai."
+    if len(new) < 6:
+        return False, "Naya password kam se kam 6 akshar ka rakho."
+    if new != new2:
+        return False, "Naye password dono jagah same likho."
+    rec.update(hash_pw(new))
+    save_users(users)
+    return True, "Password badal gaya."
+
+
+def user_file(username):
+    return data_dir() / f"u_{username}.json"
+
+
+def start_session(username):
+    ss.user = username
+    data = _read_json(user_file(username), None)
+    if data:
+        restore(data)
+    elif not ss.my_name.strip():
+        ss.my_name = load_users().get(username, {}).get("name", "")
+    ss._saved_hash = None
+    st.rerun()
+
+
+def logout():
+    for k in list(ss.keys()):
+        del ss[k]
+    st.rerun()
+
+
+def autosave():
+    """Har run ke ant me data badla ho to account ki file me save."""
+    if not ss.get("user"):
+        return
+    try:
+        blob = json.dumps(snapshot(), ensure_ascii=False, sort_keys=True)
+        h = hashlib.md5(blob.encode("utf-8")).hexdigest()
+        if ss.get("_saved_hash") != h:
+            _write_json(user_file(ss.user), json.loads(blob))
+            ss._saved_hash = h
+        ss._save_err = False
+    except Exception:  # noqa: BLE001
+        ss._save_err = True
+
+
+def render_login():
+    st.markdown(
+        "<style>section[data-testid='stSidebar'], [data-testid='stSidebarCollapsedControl'], "
+        "[data-testid='collapsedControl'] {display: none;}</style>"
+        '<div class="login-hero"><div class="login-logo">💖</div><h1>Meri Daily App</h1>'
+        "<p>Kaam, kharcha, aadatein aur pyaar, sab ek jagah.</p></div>",
+        unsafe_allow_html=True,
+    )
+    _, mid, _ = st.columns([1, 1.6, 1])
+    with mid:
+        with st.container(border=True):
+            t_in, t_up = st.tabs(["🔐 Login", "✨ Naya account"])
+            with t_in:
+                with st.form("login_form"):
+                    u = st.text_input("Username", placeholder="jaise: rahul_01")
+                    p = st.text_input("Password", type="password")
+                    go = st.form_submit_button("Login", type="primary", width="stretch")
+                if go:
+                    if not u.strip() or not p:
+                        st.warning("Username aur password dono bharo.")
+                    else:
+                        ok, res = login(u, p)
+                        if ok:
+                            start_session(res)
+                        else:
+                            st.error(res)
+            with t_up:
+                with st.form("signup_form"):
+                    nm = st.text_input("Tumhara naam (optional)", placeholder="Rahul")
+                    u2 = st.text_input("Username chuno", placeholder="a-z, 0-9, _ (3 se 20)")
+                    p1 = st.text_input("Password (6+ akshar)", type="password")
+                    p2 = st.text_input("Password dobara", type="password")
+                    go2 = st.form_submit_button("Account banao", type="primary", width="stretch")
+                if go2:
+                    ok, res = signup(u2, p1, p2, nm)
+                    if ok:
+                        ss.my_name = nm.strip()
+                        start_session(res)
+                    else:
+                        st.error(res)
+        st.caption(
+            "🔒 Password seedha save nahi hota, sirf uska hash. Password bhool gaye to wapas nahi mil sakta, "
+            "isliye yaad rakho. Har account ka data alag rehta hai."
+        )
+
+
+if not ss.get("user"):
+    render_login()
+    st.stop()
+
+# ----------------------------------------------------------------------------
 # Sidebar
 # ----------------------------------------------------------------------------
 with st.sidebar:
-    st.header("⚙️ Settings")
-    ss.my_name = st.text_input("Tumhara naam", value=ss.my_name)
-    ss.my_gender = st.radio("Main hoon", ["Ladka", "Ladki"], index=0 if ss.my_gender == "Ladka" else 1, horizontal=True)
-    ss.partner_name = st.text_input("Partner ka naam / nickname", value=ss.partner_name, placeholder="Jaan, Babu, Priya...")
-    ss.partner_gender = st.radio("Partner hai", ["Ladki", "Ladka"], index=0 if ss.partner_gender == "Ladki" else 1, horizontal=True)
-    ss.since = st.date_input("Kab se saath ho?", value=ss.since or today(), max_value=today())
-    st.divider()
-    st.header("💾 Backup")
-    st.caption("Cloud restart par data ud jata hai. Kaam ke baad backup download karo, agli baar upload karke restore karo.")
-    st.download_button(
-        "⬇️ Backup download",
-        data=json.dumps(snapshot(), ensure_ascii=False, indent=2),
-        file_name=f"meri_app_backup_{today()}.json",
-        mime="application/json",
-        width="stretch",
+    shown = ss.my_name.strip() or ss.user
+    st.markdown(
+        f'<div class="ucard"><div class="avatar">{html.escape(shown[:1].upper())}</div>'
+        f'<div><b>{html.escape(shown)}</b><br><span class="muted">@{html.escape(ss.user)}</span></div></div>',
+        unsafe_allow_html=True,
     )
-    up = st.file_uploader("Purana backup (.json)", type="json")
-    if up is not None and st.button("♻️ Restore", width="stretch"):
-        try:
-            restore(json.load(up))
-            st.success("Restore ho gaya!")
-            st.rerun()
-        except Exception as e:  # noqa: BLE001
-            st.error(f"File sahi nahi hai: {e}")
+    st.caption("⚠️ Auto-save nahi ho paya, backup download kar lo." if ss.get("_save_err") else "✅ Auto-save chalu hai")
+
+    with st.expander("⚙️ Settings", expanded=not ss.my_name.strip()):
+        ss.my_name = st.text_input("Tumhara naam", value=ss.my_name)
+        ss.my_gender = st.radio("Main hoon", ["Ladka", "Ladki"], index=0 if ss.my_gender == "Ladka" else 1, horizontal=True)
+        ss.partner_name = st.text_input("Partner ka naam / nickname", value=ss.partner_name, placeholder="Jaan, Babu, Priya...")
+        ss.partner_gender = st.radio("Partner hai", ["Ladki", "Ladka"], index=0 if ss.partner_gender == "Ladki" else 1, horizontal=True)
+        ss.since = st.date_input("Kab se saath ho?", value=ss.since or today(), max_value=today())
+
+    with st.expander("💾 Backup / Restore"):
+        st.caption("Data apne aap save hota hai. Phir bhi server restart par ud sakta hai, isliye kabhi-kabhi backup download kar lo.")
+        st.download_button(
+            "⬇️ Backup download",
+            data=json.dumps(snapshot(), ensure_ascii=False, indent=2),
+            file_name=f"meri_app_backup_{today()}.json",
+            mime="application/json",
+            width="stretch",
+        )
+        up = st.file_uploader("Purana backup (.json)", type="json")
+        if up is not None and st.button("♻️ Restore", width="stretch"):
+            try:
+                restore(json.load(up))
+                st.success("Restore ho gaya!")
+                st.rerun()
+            except Exception as e:  # noqa: BLE001
+                st.error(f"File sahi nahi hai: {e}")
+
+    with st.expander("🔑 Password badlo"):
+        with st.form("pw_form", clear_on_submit=True):
+            old_pw = st.text_input("Purana password", type="password")
+            new_pw = st.text_input("Naya password (6+ akshar)", type="password")
+            new_pw2 = st.text_input("Naya password dobara", type="password")
+            pw_go = st.form_submit_button("Badlo", width="stretch")
+        if pw_go:
+            ok_pw, msg_pw = change_password(ss.user, old_pw, new_pw, new_pw2)
+            (st.success if ok_pw else st.error)(msg_pw)
+
+    if st.button("🚪 Logout", width="stretch"):
+        logout()
 
 # ----------------------------------------------------------------------------
 # Hero
 # ----------------------------------------------------------------------------
 hour = now().hour
 greet = "Good morning ☀️" if hour < 12 else "Good afternoon 🌤️" if hour < 17 else "Good evening 🌇" if hour < 21 else "Good night 🌙"
-who = ss.my_name.strip()
+who = ss.my_name.strip() or ss.user
 st.markdown(
-    f"""<div class="hero"><h1>{greet}{', ' + html.escape(who) if who else ''}!</h1>
-<p>{now().strftime('%A, %d %B %Y')} &nbsp;•&nbsp; Aaj ka din shaandaar banao 💖</p></div>""",
+    f"""<div class="hero"><span class="chip">📅 {now().strftime('%A, %d %B %Y')}</span>
+<h1>{greet}, {html.escape(who)}!</h1>
+<p>Aaj ka din shaandaar banao 💖</p></div>""",
     unsafe_allow_html=True,
 )
 
-tabs = st.tabs(["🏠 Home", "✅ To-Do", "💰 Kharcha", "🔥 Habits", "⏱️ Focus", "🖋️ Hindi Steno", "📅 Khaas Dates", "🌸 Cycle", "📝 Notes", "💌 Romantic", "🗣️ Baat-Cheet"])
-t_home, t_todo, t_exp, t_habit, t_focus, t_steno, t_dates, t_cycle, t_notes, t_love, t_talk = tabs
+# ----------------------------------------------------------------------------
+# Navigation (sirf chuna hua page chalta hai, isliye app tez rehta hai)
+# ----------------------------------------------------------------------------
+PAGES = {
+    "🏠 Home": "home", "✅ To-Do": "todo", "💰 Kharcha": "exp", "🔥 Habits": "habit", "⏱️ Focus": "focus",
+    "🖋️ Hindi Steno": "steno", "📅 Khaas Dates": "dates", "🌸 Cycle": "cycle", "📝 Notes": "notes",
+    "💌 Romantic": "love", "🗣️ Baat-Cheet": "talk",
+}
+ss.setdefault("page", "🏠 Home")
+if hasattr(st, "pills"):
+    _pick = st.pills("Menu", list(PAGES), selection_mode="single", default=list(PAGES)[0], key="nav", label_visibility="collapsed")
+else:  # purana Streamlit
+    _pick = st.radio("Menu", list(PAGES), index=list(PAGES).index(ss.page), horizontal=True, key="nav_r", label_visibility="collapsed")
+ss.page = _pick or ss.page
+cur = PAGES[ss.page]
+if ss.get("_last_page") not in (None, cur):  # page badalte hi table ke badlav pakke karo
+    commit_tables()
+    ss.editor_ver += 1
+ss._last_page = cur
 
 # ----------------------------------------------------------------------------
 # To-Do
 # ----------------------------------------------------------------------------
-with t_todo:
+if cur == "todo":
     st.subheader("✅ Aaj ke kaam")
     with st.form("quick_todo", clear_on_submit=True):
         c1, c2, c3, c4 = st.columns([5, 2, 2, 1.3], vertical_alignment="bottom")
@@ -300,7 +605,7 @@ with t_todo:
 # ----------------------------------------------------------------------------
 # Kharcha
 # ----------------------------------------------------------------------------
-with t_exp:
+if cur == "exp":
     st.subheader("💰 Kharcha tracker")
     with st.form("quick_exp", clear_on_submit=True):
         c1, c2, c3, c4 = st.columns([2, 2, 3, 1.3], vertical_alignment="bottom")
@@ -351,7 +656,7 @@ with t_exp:
 # ----------------------------------------------------------------------------
 # Habits
 # ----------------------------------------------------------------------------
-with t_habit:
+if cur == "habit":
     st.subheader("🔥 Roz ki aadatein")
     tk = today().isoformat()
     done_today = set(ss.habit_log.get(tk, []))
@@ -398,7 +703,7 @@ with t_habit:
 # ----------------------------------------------------------------------------
 # Notes
 # ----------------------------------------------------------------------------
-with t_notes:
+if cur == "notes":
     st.subheader("📝 Quick notes")
     ss.notes = st.text_area("Kuch bhi likho (idea, list, yaad rakhne wali baat)", value=ss.notes, height=300)
     st.download_button("⬇️ Notes download", ss.notes.encode("utf-8"), "notes.txt")
@@ -847,9 +1152,10 @@ def timer_body():
 # ----------------------------------------------------------------------------
 # Tab: Focus
 # ----------------------------------------------------------------------------
-with t_focus:
+if cur == "focus":
     st.subheader("⏱️ Focus timer (Pomodoro)")
     st.caption("25 minute pura dhyaan, phir 5 minute break. Isse kaam jaldi aur kam thakaan me hota hai.")
+    ss.setdefault("mode_pick", ss.timer_mode)
     st.radio("Mode", list(PRESETS), horizontal=True, key="mode_pick", on_change=lambda: set_timer(ss.mode_pick))
     st.fragment(run_every="1s" if ss.timer_running else None)(timer_body)()
     c1, c2, c3 = st.columns(3)
@@ -871,7 +1177,7 @@ with t_focus:
 # ----------------------------------------------------------------------------
 # Tab: Khaas dates
 # ----------------------------------------------------------------------------
-with t_dates:
+if cur == "dates":
     st.subheader("📅 Khaas dates yaad rakho")
     st.caption("Birthday, anniversary, exam, bill, trip, kuch bhi. Countdown apne aap dikhega.")
     with st.form("imp_form", clear_on_submit=True):
@@ -900,7 +1206,7 @@ with t_dates:
 # ----------------------------------------------------------------------------
 # Tab: Cycle
 # ----------------------------------------------------------------------------
-with t_cycle:
+if cur == "cycle":
     st.subheader("🌸 Partner ka cycle tracker")
     st.caption(
         "Ye partner ki permission se hi use karo. Data sirf is session me rehta hai, "
@@ -1426,10 +1732,11 @@ def show_svg(svg, w):
 # ----------------------------------------------------------------------------
 # Tab: Hindi Steno
 # ----------------------------------------------------------------------------
-with t_steno:
+if cur == "steno":
     st.subheader("🖋️ Hindi Steno")
     st.caption("Hindi (Unicode) me kuch bhi likho ya paste karo. Neeche teen roop me output milega.")
-    steno_in = st.text_area("Hindi likho", value="भारत एक महान देश है", height=120, key="steno_in")
+    ss.setdefault("steno_in", "भारत एक महान देश है")
+    steno_in = st.text_area("Hindi likho", height=120, key="steno_in")
     k_tab, s_tab, r_tab = st.tabs(["🔤 Kruti Dev", "✍️ Shorthand chinh", "🔡 Roman"])
     with k_tab:
         kd = to_kruti(steno_in)
@@ -1441,11 +1748,13 @@ with t_steno:
             "Mushkil jodakshar me kabhi kabhi font ke hisaab se thoda farak ho sakta hai."
         )
     with s_tab:
+        ss.setdefault("steno_sys", list(STENO_SYSTEMS)[0])
         sys_name = st.selectbox("Prannali chuno", list(STENO_SYSTEMS), key="steno_sys")
         is_rishi = sys_name != "Meri saral prannali"
+        ss.setdefault("steno_vow", True)
         show_v = st.toggle(
             "Swar / matra ke nishaan dikhao",
-            value=True,
+            key="steno_vow",
             help="Band karoge to sirf vyanjan ki lakeerein banengi. Tez likhne ke liye yahi 'skeleton' roop chalta hai.",
         )
         page = steno_page(steno_in, show_v, sys_name)
@@ -1501,7 +1810,7 @@ with t_steno:
 # ----------------------------------------------------------------------------
 # Home
 # ----------------------------------------------------------------------------
-with t_home:
+if cur == "home":
     todos_now = ss.get("todos_cur", ss.todos_base)
     exp_now = ss.get("exp_cur", ss.exp_base).dropna(subset=["Amount"])
     pend = int((~todos_now["Done"].fillna(False)).sum()) if len(todos_now) else 0
@@ -1548,7 +1857,7 @@ with t_home:
 # ----------------------------------------------------------------------------
 # Romantic
 # ----------------------------------------------------------------------------
-with t_love:
+if cur == "love":
     st.subheader("💌 Romantic messages")
     if not ss.partner_name.strip():
         st.info("👈 Sidebar me partner ka naam / nickname daalo, message usi ke naam se banenge.")
@@ -1633,7 +1942,7 @@ with t_love:
 # ----------------------------------------------------------------------------
 # Baat-cheet tips
 # ----------------------------------------------------------------------------
-with t_talk:
+if cur == "talk":
     st.subheader("🗣️ GF/BF se achhe aur romantic tareeke se baat kaise karein")
     tips = [
         ("👂 Dhyaan se suno", "Phone side me rakho, aankhon me dekho, beech me mat toko. Aakhir me bolo: *\"Matlab tumhe aisa laga ki... sahi?\"*"),
@@ -1649,3 +1958,6 @@ with t_talk:
         with st.expander(title):
             st.markdown(body)
     st.caption("Ye general tips hain. Har rishta alag hota hai, apni jodi ke hisaab se badlo. 💖")
+
+# Auto-save (sabse ant me)
+autosave()
