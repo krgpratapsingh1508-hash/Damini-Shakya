@@ -1,7 +1,10 @@
+import calendar
 import html
 import json
+import math
 import random
 import re
+import unicodedata
 import urllib.parse
 from datetime import date, datetime, timedelta, timezone
 
@@ -27,21 +30,50 @@ def today():
 st.markdown(
     """
 <style>
-.block-container {padding-top: 1.6rem; max-width: 1100px;}
-.hero {background: linear-gradient(135deg,#ff758c 0%,#ff7eb3 45%,#a18cd1 100%);
-       padding: 1.5rem 1.8rem; border-radius: 22px; color: #fff; margin-bottom: 1.1rem;
-       box-shadow: 0 8px 24px rgba(255,117,140,.30);}
-.hero h1 {margin: 0; font-size: 2rem; color: #fff;}
-.hero p {margin: .35rem 0 0 0; opacity: .95; font-size: 1.02rem;}
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
+html, body, [class*="css"], .stMarkdown, button, input, textarea {font-family: 'Poppins', sans-serif !important;}
+.block-container {padding-top: 1.4rem; max-width: 1150px;}
+.hero {position: relative; overflow: hidden;
+       background: linear-gradient(120deg,#ff5f8f 0%,#ff8fb1 40%,#b388eb 100%);
+       background-size: 200% 200%; animation: flow 10s ease infinite;
+       padding: 1.7rem 2rem; border-radius: 26px; color: #fff; margin-bottom: 1.2rem;
+       box-shadow: 0 12px 30px rgba(255,95,143,.32);}
+.hero h1 {margin: 0; font-size: 2.1rem; color: #fff; font-weight: 700;}
+.hero p {margin: .4rem 0 0 0; opacity: .96; font-size: 1.02rem;}
+.hero::after {content: "💖 💕 ✨ 💗"; position: absolute; right: 22px; top: 16px; font-size: 1.6rem;
+              letter-spacing: 8px; opacity: .55; animation: floaty 4s ease-in-out infinite;}
+@keyframes flow {0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+@keyframes floaty {0%,100%{transform: translateY(0)}50%{transform: translateY(-8px)}}
 .msgcard {background: linear-gradient(135deg,#fff0f5,#f3e8ff); color: #4a2040;
-          border-radius: 20px; padding: 1.3rem 1.5rem; font-size: 1.12rem; line-height: 1.65;
-          border: 1px solid #f5c2d8; box-shadow: 0 4px 14px rgba(200,100,150,.18); margin: .6rem 0 1rem 0;}
-.quote {border-left: 5px solid #ff7eb3; padding: .5rem 1rem; border-radius: 6px;
+          border-radius: 22px; padding: 1.4rem 1.6rem; font-size: 1.1rem; line-height: 1.7;
+          border: 1px solid #f5c2d8; box-shadow: 0 6px 18px rgba(200,100,150,.20); margin: .6rem 0 1rem 0;}
+.quote {border-left: 5px solid #ff7eb3; padding: .6rem 1rem; border-radius: 8px;
         background: rgba(255,126,179,.10); font-style: italic;}
+.pill {display:inline-block; padding: .25rem .8rem; border-radius: 999px; font-weight:600; font-size:.9rem;
+       background: linear-gradient(90deg,#ff5f8f,#b388eb); color:#fff; margin-right:.4rem;}
+.countcard {border-radius: 18px; padding: .9rem 1.1rem; margin-bottom: .6rem;
+            background: rgba(255,126,179,.10); border: 1px solid rgba(255,126,179,.30);}
+.countcard b {font-size: 1.05rem;}
 .stTabs [data-baseweb="tab-list"] {gap: 6px; flex-wrap: wrap;}
-.stTabs [data-baseweb="tab"] {border-radius: 12px; padding: 8px 14px;}
-.stTabs [aria-selected="true"] {background: rgba(255,126,179,.18);}
-div[data-testid="stMetric"] {background: rgba(255,126,179,.08); padding: .6rem .9rem; border-radius: 14px;}
+.stTabs [data-baseweb="tab"] {border-radius: 14px; padding: 8px 14px; font-weight: 500;}
+.stTabs [aria-selected="true"] {background: rgba(255,126,179,.22);}
+.stButton > button, .stDownloadButton > button, .stLinkButton > a {border-radius: 14px; transition: all .15s ease;}
+.stButton > button:hover, .stLinkButton > a:hover {transform: translateY(-1px); box-shadow: 0 6px 14px rgba(255,95,143,.28);}
+.stButton > button[kind="primary"] {background: linear-gradient(90deg,#ff5f8f,#b388eb); border: 0; color: #fff;}
+div[data-testid="stMetric"] {background: rgba(255,126,179,.09); padding: .7rem 1rem; border-radius: 16px;
+                             border: 1px solid rgba(255,126,179,.20);}
+table.cal {border-collapse: separate; border-spacing: 3px; width: 100%; text-align: center; font-size: .85rem;}
+table.cal th {opacity: .7; font-weight: 600; padding: 2px;}
+table.cal td {padding: 6px 0; border-radius: 10px; color: inherit; background: rgba(128,128,128,.12);}
+table.cal td.e {background: transparent;}
+table.cal td.p {background: #ff5f8f; color: #fff; font-weight: 700;}
+table.cal td.pp {background: #ffc2d6; color: #4a2040; font-weight: 600;}
+table.cal td.pms {background: #e1d3f7; color: #3a2060;}
+table.cal td.ov {background: #c9efd8; color: #1f4a35;}
+table.cal td.t {outline: 2px solid #ff5f8f; outline-offset: 1px; font-weight: 700;}
+.timer {font-size: 4.2rem; font-weight: 700; text-align: center; margin: .2rem 0;
+        background: linear-gradient(90deg,#ff5f8f,#b388eb); -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;}
 </style>
 """,
     unsafe_allow_html=True,
@@ -111,6 +143,15 @@ DEFAULTS = {
     "partner_gender": "Ladki",
     "since": None,
     "editor_ver": 0,
+    "cycle_starts": [],
+    "cycle_len": 28,
+    "period_len": 5,
+    "imp_dates": [],
+    "timer_mode": "Focus",
+    "timer_running": False,
+    "timer_end": None,
+    "timer_left": 25 * 60,
+    "sessions": 0,
 }
 for k, v in DEFAULTS.items():
     st.session_state.setdefault(k, v)
@@ -140,13 +181,17 @@ def snapshot():
         "my_gender": ss.my_gender,
         "partner_gender": ss.partner_gender,
         "since": ss.since.isoformat() if ss.since else None,
+        "cycle_starts": ss.cycle_starts,
+        "cycle_len": ss.cycle_len,
+        "period_len": ss.period_len,
+        "imp_dates": ss.imp_dates,
     }
 
 
 def restore(data):
     ss.todos_base = from_records(data.get("todos"), empty_todos(), ["Due"])
     ss.exp_base = from_records(data.get("expenses"), empty_expenses(), ["Date"])
-    for k in ["habits", "habit_log", "notes", "budget", "my_name", "partner_name", "my_gender", "partner_gender"]:
+    for k in ["habits", "habit_log", "notes", "budget", "my_name", "partner_name", "my_gender", "partner_gender", "cycle_starts", "cycle_len", "period_len", "imp_dates"]:
         if k in data:
             ss[k] = data[k]
     ss.since = date.fromisoformat(data["since"]) if data.get("since") else None
@@ -196,8 +241,8 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-tabs = st.tabs(["🏠 Home", "✅ To-Do", "💰 Kharcha", "🔥 Habits", "📝 Notes", "💌 Romantic", "🗣️ Baat-Cheet"])
-t_home, t_todo, t_exp, t_habit, t_notes, t_love, t_talk = tabs
+tabs = st.tabs(["🏠 Home", "✅ To-Do", "💰 Kharcha", "🔥 Habits", "⏱️ Focus", "🖋️ Hindi Steno", "📅 Khaas Dates", "🌸 Cycle", "📝 Notes", "💌 Romantic", "🗣️ Baat-Cheet"])
+t_home, t_todo, t_exp, t_habit, t_focus, t_steno, t_dates, t_cycle, t_notes, t_love, t_talk = tabs
 
 # ----------------------------------------------------------------------------
 # To-Do
@@ -590,6 +635,667 @@ def wa_button(text, label="📲 WhatsApp par bhejo"):
 
 
 # ----------------------------------------------------------------------------
+# Cycle helpers
+# ----------------------------------------------------------------------------
+PHASES = {
+    "period": {
+        "label": "🩸 Period ke din",
+        "desc": "Body ko aaram aur pyaar chahiye.",
+        "tips": [
+            "Garam paani ki bottle ya garam chai/doodh 🫖",
+            "Uski favourite chocolate ya comfort food 🍫",
+            "Ghar ke kaam me madad, ya bas bol do 'aaj tum aaram karo' 🛋️",
+            "Taane nahi, sirf saath aur patience 🤍",
+            "Dard bahut zyada ho to doctor se milne ko pyaar se kaho",
+        ],
+        "msgs": [
+            "{n}, aaj tabiyat kaisi hai? Tu bas aaram kar, baaki sab main sambhal {lunga|lungi}. Kuch chahiye to bol dena 🫶",
+            "Aaj tera din slow rakhna, {n}. Garam chai, comfy blanket aur mera saath. Dard ho to bata dena, main hoon na 🤗",
+            "{n}, tu jitna [sambhalta|sambhalti] hai usse zyada kisi ko nahi pata. Aaj bas khud ka khayal rakh, main yahin hoon 💖",
+        ],
+    },
+    "follicular": {
+        "label": "🌱 Fresh energy ke din",
+        "desc": "Aam taur par energy aur mood achha rehta hai.",
+        "tips": ["Date ya outing plan karne ka achha time 🎬", "Saath me walk ya workout 🚶", "Nayi cheezein try karo 🍜"],
+        "msgs": [
+            "{n}, aaj kaafi fresh feel ho raha hai na? Chalo is weekend kahin ghoomne chalte hain 🌿",
+            "Tere saath ka har din achha hota hai, par aaj to energy bhi full hai! Kya plan hai? 😄",
+        ],
+    },
+    "ovulation": {
+        "label": "🌿 Mid-cycle (andaza)",
+        "desc": "Cycle ka beech ka hissa, aam taur par mood achha hota hai.",
+        "tips": ["Quality time ke liye achha waqt 💞", "Compliment aur chhoti si date 🌹"],
+        "msgs": [
+            "{n}, aaj tu aur bhi khush dikh [raha|rahi] hai. Chalo aaj thodi si date ho jaye? 🌹",
+            "Tere saath ek chhota sa plan banana hai, coffee ya long drive? ☕🚗",
+        ],
+    },
+    "luteal": {
+        "label": "🍂 Slow-down ke din",
+        "desc": "Energy thodi kam ho sakti hai.",
+        "tips": ["Halka kaam, zyada aaram 😴", "Healthy snacks aur paani 💧", "Ghar par movie night 🍿"],
+        "msgs": [
+            "{n}, aaj ghar par chill karte hain? Movie, snacks aur tu. Bas itna kaafi hai 🍿",
+            "Kaam ka stress mat le, thoda aaram kar. Main aaj tere liye kuch special {banata|banati} hoon 🍲",
+        ],
+    },
+    "pms": {
+        "label": "🌙 PMS ke din (period se pehle)",
+        "desc": "Mood swings, thakaan ya chidchidapan ho sakta hai, ye normal hai.",
+        "tips": [
+            "Bahas me mat ulajho, pehle suno 👂",
+            "Pasandida khana ya mithai 🍰",
+            "Zyada soft bano, 'main hoon na' bolo 🤍",
+            "Mood ko personally mat lo",
+        ],
+        "msgs": [
+            "{n}, agar aaj mood upar-neeche ho to bhi koi baat nahi. Main sun{ta|ti} hoon, bina judge kiye 🤍",
+            "Aaj tere liye kuch meetha {laaunga|laungi}? Bas bol de, {n} 🍫",
+            "{n}, jo bhi feel ho raha hai wo valid hai. Main tere saath hoon, hamesha 💞",
+        ],
+    },
+    "late": {
+        "label": "⏳ Period abhi nahi aaya",
+        "desc": "Cycle kabhi kabhi aage-peeche ho jata hai, stress ya routine ki wajah se bhi.",
+        "tips": ["Pressure ya andaze mat lagao, pyaar se pucho 🤍", "Stress kam karne me madad karo", "Zarurat ho to doctor ki salah lo"],
+        "msgs": [
+            "{n}, koi tension mat lena, cycle kabhi kabhi upar-neeche hota hai. Main hoon na saath 🫶",
+            "Aaj thoda relax karte hain, {n}. Chai pe baat karein? ☕",
+        ],
+    },
+}
+
+
+def cycle_data():
+    starts = sorted({date.fromisoformat(x) for x in ss.cycle_starts})
+    avg = int(ss.cycle_len)
+    if len(starts) >= 2:
+        gaps = [(b - a).days for a, b in zip(starts[:-1], starts[1:])][-6:]
+        gaps = [g for g in gaps if 18 <= g <= 60]
+        if gaps:
+            avg = round(sum(gaps) / len(gaps))
+    return starts, avg
+
+
+def cycle_sets(starts, avg, plen):
+    period, pred, pms, ov = set(), set(), set(), set()
+    for st_ in starts:
+        period.update(st_ + timedelta(days=i) for i in range(plen))
+        ov.add(st_ + timedelta(days=avg - 14))
+    if starts:
+        last = starts[-1]
+        for k in range(1, 7):
+            p = last + timedelta(days=avg * k)
+            pred.update(p + timedelta(days=i) for i in range(plen))
+            pms.update(p - timedelta(days=i) for i in range(1, 6))
+            ov.add(p + timedelta(days=avg - 14))
+    return period, pred, pms, ov
+
+
+def current_phase(starts, avg, plen):
+    if not starts:
+        return None
+    d = (today() - starts[-1]).days
+    ovd = avg - 14
+    if d < 0:
+        return None
+    if d < plen:
+        return "period", d + 1
+    if d >= avg:
+        return "late", d - avg + 1
+    if d >= avg - 5:
+        return "pms", d
+    if ovd - 2 <= d <= ovd + 1:
+        return "ovulation", d
+    if d < ovd - 2:
+        return "follicular", d
+    return "luteal", d
+
+
+def next_period(starts, avg):
+    if not starts:
+        return None
+    nxt = starts[-1] + timedelta(days=avg)
+    return nxt
+
+
+def month_html(y, m, sets):
+    period, pred, pms, ov = sets
+    head = "<tr>" + "".join(f"<th>{d}</th>" for d in ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]) + "</tr>"
+    rows = [head]
+    for week in calendar.Calendar(firstweekday=0).monthdays2calendar(y, m):
+        tds = []
+        for day, _ in week:
+            if day == 0:
+                tds.append('<td class="e"></td>')
+                continue
+            dt = date(y, m, day)
+            cls = "p" if dt in period else "pp" if dt in pred else "pms" if dt in pms else "ov" if dt in ov else ""
+            if dt == today():
+                cls += " t"
+            tds.append(f'<td class="{cls}">{day}</td>')
+        rows.append("<tr>" + "".join(tds) + "</tr>")
+    return f"<b>{calendar.month_name[m]} {y}</b><table class='cal'>{''.join(rows)}</table>"
+
+
+# ----------------------------------------------------------------------------
+# Khaas dates helpers
+# ----------------------------------------------------------------------------
+def next_occurrence(d, yearly):
+    if not yearly:
+        return d
+    day = d.day
+    for yr in (today().year, today().year + 1):
+        try:
+            cand = date(yr, d.month, day)
+        except ValueError:  # 29 Feb
+            cand = date(yr, d.month, 28)
+        if cand >= today():
+            return cand
+    return d
+
+
+def upcoming_dates():
+    out = []
+    for i, it in enumerate(ss.imp_dates):
+        d = next_occurrence(date.fromisoformat(it["date"]), it.get("yearly", True))
+        out.append(((d - today()).days, it["name"], d, i, it.get("yearly", True)))
+    return sorted(out, key=lambda x: x[0])
+
+
+# ----------------------------------------------------------------------------
+# Focus timer
+# ----------------------------------------------------------------------------
+PRESETS = {"Focus": 25, "Short break": 5, "Long break": 15}
+
+
+def set_timer(mode):
+    ss.timer_mode = mode
+    ss.timer_left = PRESETS[mode] * 60
+    ss.timer_running = False
+    ss.timer_end = None
+
+
+def timer_remaining():
+    if ss.timer_running and ss.timer_end:
+        return max(0, int((ss.timer_end - now()).total_seconds()))
+    return int(ss.timer_left)
+
+
+def timer_body():
+    rem = timer_remaining()
+    if ss.timer_running and rem <= 0:
+        ss.timer_running = False
+        ss.timer_left = 0
+        if ss.timer_mode == "Focus":
+            ss.sessions += 1
+        st.toast("⏰ Time ho gaya! Thoda break lo 🎉" if ss.timer_mode == "Focus" else "⏰ Break khatam, wapas kaam par!")
+        st.rerun(scope="app")
+    mm, sc = divmod(rem, 60)
+    st.markdown(f'<div class="timer">{mm:02d}:{sc:02d}</div>', unsafe_allow_html=True)
+
+
+# ----------------------------------------------------------------------------
+# Tab: Focus
+# ----------------------------------------------------------------------------
+with t_focus:
+    st.subheader("⏱️ Focus timer (Pomodoro)")
+    st.caption("25 minute pura dhyaan, phir 5 minute break. Isse kaam jaldi aur kam thakaan me hota hai.")
+    st.radio("Mode", list(PRESETS), horizontal=True, key="mode_pick", on_change=lambda: set_timer(ss.mode_pick))
+    st.fragment(run_every="1s" if ss.timer_running else None)(timer_body)()
+    c1, c2, c3 = st.columns(3)
+    if c1.button("▶️ Start", type="primary", width="stretch", disabled=ss.timer_running):
+        if ss.timer_left <= 0:
+            ss.timer_left = PRESETS[ss.timer_mode] * 60
+        ss.timer_end = now() + timedelta(seconds=ss.timer_left)
+        ss.timer_running = True
+        st.rerun()
+    if c2.button("⏸️ Pause", width="stretch", disabled=not ss.timer_running):
+        ss.timer_left = timer_remaining()
+        ss.timer_running = False
+        st.rerun()
+    if c3.button("🔄 Reset", width="stretch"):
+        set_timer(ss.timer_mode)
+        st.rerun()
+    st.metric("Pure kiye hue focus sessions (is visit me)", ss.sessions)
+
+# ----------------------------------------------------------------------------
+# Tab: Khaas dates
+# ----------------------------------------------------------------------------
+with t_dates:
+    st.subheader("📅 Khaas dates yaad rakho")
+    st.caption("Birthday, anniversary, exam, bill, trip, kuch bhi. Countdown apne aap dikhega.")
+    with st.form("imp_form", clear_on_submit=True):
+        c1, c2, c3, c4 = st.columns([4, 3, 2, 1.3], vertical_alignment="bottom")
+        nm = c1.text_input("Kis cheez ki date?", placeholder="Jaan ka birthday 🎂")
+        dd = c2.date_input("Date", value=today())
+        yr = c3.checkbox("Har saal", value=True)
+        okb = c4.form_submit_button("➕ Add", width="stretch")
+    if okb and nm.strip():
+        ss.imp_dates.append({"name": nm.strip(), "date": dd.isoformat(), "yearly": yr})
+        st.rerun()
+    ups = upcoming_dates()
+    if not ups:
+        st.info("Abhi koi date nahi jodi.")
+    for left, name, d, idx, yearly in ups:
+        c1, c2 = st.columns([10, 1], vertical_alignment="center")
+        tag = "Aaj hai! 🎉" if left == 0 else f"{left} din baad" if left > 0 else f"{-left} din pehle beet gaya"
+        c1.markdown(
+            f'<div class="countcard"><b>{html.escape(name)}</b><br>{d.strftime("%d %B %Y")} &nbsp;<span class="pill">{tag}</span></div>',
+            unsafe_allow_html=True,
+        )
+        if c2.button("🗑️", key=f"imp_del_{idx}"):
+            ss.imp_dates.pop(idx)
+            st.rerun()
+
+# ----------------------------------------------------------------------------
+# Tab: Cycle
+# ----------------------------------------------------------------------------
+with t_cycle:
+    st.subheader("🌸 Partner ka cycle tracker")
+    st.caption(
+        "Ye partner ki permission se hi use karo. Data sirf is session me rehta hai, "
+        "aur backup file sirf tumhare paas. Ye sirf ek andaza hai, medical advice nahi."
+    )
+    starts, avg = cycle_data()
+    plen = int(ss.period_len)
+
+    with st.expander("⚙️ Cycle settings"):
+        c1, c2 = st.columns(2)
+        ss.cycle_len = c1.number_input("Normal cycle kitne din ka? (jab tak data kam ho)", 21, 45, int(ss.cycle_len))
+        ss.period_len = c2.number_input("Period kitne din chalta hai?", 2, 10, int(ss.period_len))
+
+    with st.form("cycle_form", clear_on_submit=False):
+        c1, c2 = st.columns([4, 1.5], vertical_alignment="bottom")
+        newd = c1.date_input("Period kis din shuru hua?", value=today(), max_value=today())
+        addc = c2.form_submit_button("➕ Save karo", width="stretch", type="primary")
+    if addc:
+        if newd.isoformat() not in ss.cycle_starts:
+            ss.cycle_starts.append(newd.isoformat())
+        st.rerun()
+
+    if not starts:
+        st.info("Pehli period start date save karo, phir prediction aur calendar dikhega. 2-3 cycle ke baad andaza aur sahi hota hai.")
+    else:
+        ph = current_phase(starts, avg, plen)
+        nxt = next_period(starts, avg)
+        c1, c2, c3 = st.columns(3)
+        if nxt >= today():
+            c1.metric("Agla period (andaza)", nxt.strftime("%d %b"), f"{(nxt - today()).days} din baad", delta_color="off")
+        else:
+            c1.metric("Agla period (andaza)", nxt.strftime("%d %b"), f"{(today() - nxt).days} din late", delta_color="inverse")
+        c2.metric("Average cycle", f"{avg} din")
+        c3.metric("Pichli start", starts[-1].strftime("%d %b"))
+
+        if ph:
+            key, dayn = ph
+            info = PHASES[key]
+            with st.container(border=True):
+                extra = f" • Day {dayn}" if key in ("period", "late") else ""
+                st.markdown(f'<span class="pill">{info["label"]}{extra}</span> {info["desc"]}', unsafe_allow_html=True)
+                st.markdown("**💝 Aaj kaise care karein**")
+                for t in info["tips"]:
+                    st.markdown(f"- {t}")
+                if st.button("💌 Iske liye ek caring message", key="care_msg"):
+                    ss.care_text = fill(random.choice(info["msgs"]))
+                if ss.get("care_text"):
+                    msg_card(ss.care_text)
+                    wa_button(ss.care_text)
+
+        st.markdown("**📆 Calendar (agle 3 mahine)**")
+        sets_ = cycle_sets(starts, avg, plen)
+        cols = st.columns(3)
+        for i in range(3):
+            m0 = today().month - 1 + i
+            y, m = today().year + m0 // 12, m0 % 12 + 1
+            cols[i].markdown(month_html(y, m, sets_), unsafe_allow_html=True)
+        st.markdown(
+            '<span class="pill" style="background:#ff5f8f">Period</span>'
+            '<span class="pill" style="background:#ffc2d6;color:#4a2040">Andaza</span>'
+            '<span class="pill" style="background:#e1d3f7;color:#4a2040">PMS</span>'
+            '<span class="pill" style="background:#c9efd8;color:#2c4a3a">Mid-cycle</span>',
+            unsafe_allow_html=True,
+        )
+        with st.expander("🗂️ Pichli dates (galat entry hatao)"):
+            for iso in sorted(ss.cycle_starts, reverse=True)[:12]:
+                c1, c2 = st.columns([8, 1], vertical_alignment="center")
+                c1.write(date.fromisoformat(iso).strftime("%d %B %Y"))
+                if c2.button("🗑️", key=f"cyc_del_{iso}"):
+                    ss.cycle_starts.remove(iso)
+                    st.rerun()
+    st.caption("⚠️ Ye calendar-method ka andaza hai. Ise family planning ya medical faisle ke liye use mat karo. Bahut dard, bahut irregular cycle ho to doctor se milo.")
+
+# ----------------------------------------------------------------------------
+# Hindi Steno helpers: Kruti Dev, Roman, Shorthand chinh
+# ----------------------------------------------------------------------------
+CONS = set("कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसह")
+MATRAS = "ािीुूृेैोौॉॅ"
+INDEP = set("अआइईउऊऋएऐओऔऑऍ")
+SIGNS = "ंँः"
+
+
+def parse_aksaras(text):
+    """Hindi shabd ko akshar (cons cluster + vowel + signs) me todta hai."""
+    text = unicodedata.normalize("NFD", text).replace("\u200d", "").replace("\u200c", "")
+    out, cur, i, n = [], None, 0, len(text)
+    while i < n:
+        ch = text[i]
+        if ch in CONS:
+            j = i + 1
+            c = ch
+            if j < n and text[j] == "़":
+                c += "़"
+                j += 1
+            if cur is None or cur["closed"]:
+                cur = {"cons": [], "vowel": None, "signs": "", "closed": False}
+                out.append(cur)
+            cur["cons"].append(c)
+            if j < n and text[j] == "्":
+                i = j + 1
+                if i >= n or text[i] not in CONS:  # halant shabd ke ant me ya vowel se pehle
+                    cur["vowel"], cur["closed"] = "", True
+                continue
+            if j < n and text[j] in MATRAS:
+                cur["vowel"], i = text[j], j + 1
+            else:
+                cur["vowel"], i = "a", j
+            cur["closed"] = True
+        elif ch in INDEP:
+            cur = {"cons": [], "vowel": ch, "signs": "", "closed": True}
+            out.append(cur)
+            i += 1
+        elif ch in SIGNS:
+            if out and "raw" not in out[-1]:
+                out[-1]["signs"] += ch
+            else:
+                out.append({"raw": ch})
+            i += 1
+        elif ch == "़":
+            i += 1
+        else:
+            out.append({"raw": ch})
+            cur = None
+            i += 1
+    return out
+
+
+# ---- Kruti Dev 010 ----
+K_FULL = {
+    "क": "d", "ख": "[k", "ग": "x", "घ": "?k", "ङ": "³", "च": "p", "छ": "N", "ज": "t", "झ": ">", "ञ": "¥",
+    "ट": "V", "ठ": "B", "ड": "M", "ढ": "<", "ण": ".k", "त": "r", "थ": "Fk", "द": "n", "ध": "/k", "न": "u",
+    "प": "i", "फ": "Q", "ब": "c", "भ": "Hk", "म": "e", "य": ";", "र": "j", "ल": "y", "व": "o", "श": "'k",
+    "ष": '"k', "स": "l", "ह": "g",
+}
+K_HALF = {
+    "क": "D", "ख": "[", "ग": "X", "घ": "?", "च": "P", "ज": "T", "ण": ".", "त": "R", "थ": "F", "ध": "/",
+    "न": "U", "प": "I", "फ": "¶", "ब": "C", "भ": "H", "म": "E", "य": "¸", "ल": "Y", "व": "O", "श": "'",
+    "ष": '"', "स": "L",
+}
+K_STEMK = set("खघणथधभशष")
+K_SPECIAL = {
+    ("क", "ष"): ("{", "{k"), ("त", "र"): ("=~", "="), ("ज", "ञ"): ("K~", "K"), ("श", "र"): ("J~", "J"),
+    ("द", "व"): ("}~", "}"), ("द", "य"): ("|~", "|"), ("द", "ध"): ("¼~", "¼"), ("द", "द"): (")~", ")"),
+    ("क", "र"): ("Ø~", "Ø"),
+}
+K_MATRA = {"ा": "k", "ी": "h", "ु": "q", "ू": "w", "ृ": "`", "े": "s", "ै": "S", "ो": "ks", "ौ": "kS", "ॉ": "kW", "ॅ": "W"}
+K_INDEP = {"अ": "v", "आ": "vk", "इ": "b", "ई": "bZ", "उ": "m", "ऊ": "Å", "ऋ": "_", "ए": ",", "ऐ": ",s", "ओ": "vks", "औ": "vkS", "ऑ": "vkW", "ऍ": ",W"}
+K_SIGN = {"ं": "a", "ँ": "¡", "ः": "%"}
+
+
+def _k_one(c):
+    base, nuk = c[0], c.endswith("़")
+    full = K_FULL[base] + ("+" if nuk else "")
+    half = (K_HALF[base] + ("+" if nuk else "")) if base in K_HALF else full + "~"
+    return half, full
+
+
+def _k_cluster(cons):
+    units, i = [], 0
+    while i < len(cons):
+        c = cons[i]
+        nxt = cons[i + 1] if i + 1 < len(cons) else None
+        if nxt and (c, nxt) in K_SPECIAL:
+            units.append(K_SPECIAL[(c, nxt)])
+            i += 2
+            continue
+        if nxt == "र" and c[0] in K_FULL and c != "र":
+            if c[0] in "टड":
+                g = K_FULL[c[0]] + "ª"
+            elif c[0] in K_STEMK:
+                g = K_HALF[c[0]] + "z"
+            else:
+                g = K_FULL[c[0]] + "z"
+            units.append((g + "~", g))
+            i += 2
+            continue
+        units.append(_k_one(c))
+        i += 1
+    return units
+
+
+def to_kruti(text):
+    out = []
+    for a in parse_aksaras(text):
+        if "raw" in a:
+            ch = a["raw"]
+            out.append("A" if ch == "।" else "AA" if ch == "॥" else chr(ord("0") + ord(ch) - 0x966) if "०" <= ch <= "९" else ch)
+            continue
+        cons, v = a["cons"], a["vowel"]
+        sign = "".join(K_SIGN[s] for s in a["signs"])
+        if not cons:
+            out.append(K_INDEP.get(v, "") + sign)
+            continue
+        reph = len(cons) >= 2 and cons[0] == "र"
+        if reph:
+            cons = cons[1:]
+        units = _k_cluster(cons)
+        if v == "":
+            body = "".join(u[0] for u in units)
+        elif len(units) == 1 and cons == ["र"] and v in "ुू":
+            body = "#" if v == "ु" else "$"
+        else:
+            body = "".join(u[0] for u in units[:-1]) + units[-1][1]
+            if v == "ि":
+                body = "f" + body
+            elif v in K_MATRA:
+                body += K_MATRA[v]
+        out.append(body + ("Z" if reph else "") + sign)
+    return "".join(out)
+
+
+# ---- Roman ----
+R_CONS = {
+    "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "ng", "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "ny",
+    "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n", "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
+    "प": "p", "फ": "ph", "ब": "b", "भ": "bh", "म": "m", "य": "y", "र": "r", "ल": "l", "व": "v", "श": "sh",
+    "ष": "sh", "स": "s", "ह": "h",
+}
+R_NUKTA = {"ड": "r", "ढ": "rh", "क": "q", "ख": "kh", "ग": "g", "ज": "z", "फ": "f"}
+R_MATRA = {"ा": "aa", "ि": "i", "ी": "i", "ु": "u", "ू": "u", "ृ": "ri", "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ॉ": "o", "ॅ": "e"}
+R_INDEP = {"अ": "a", "आ": "aa", "इ": "i", "ई": "i", "उ": "u", "ऊ": "u", "ऋ": "ri", "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au", "ऑ": "o", "ऍ": "e"}
+R_SIGN = {"ं": "n", "ँ": "n", "ः": "h"}
+
+
+def to_roman(text):
+    words = re.split(r"(\s+)", unicodedata.normalize("NFD", text))
+    res = []
+    for w in words:
+        if not w or w.isspace():
+            res.append(w)
+            continue
+        aks = parse_aksaras(w)
+        items = []
+        for a in aks:
+            if "raw" in a:
+                ch = a["raw"]
+                items.append({"txt": "." if ch == "।" else ch, "inh": False, "single": False, "has_v": False, "sign": True})
+                continue
+            cons = "".join((R_NUKTA.get(c[0], R_CONS[c[0]]) if c.endswith("़") else R_CONS[c[0]]) for c in a["cons"])
+            if "".join(a["cons"][:2]) == "ज" + "ञ":
+                cons = "gy" + cons[3:]
+            v = a["vowel"]
+            inh = v == "a"
+            vtxt = "a" if inh else R_MATRA.get(v, R_INDEP.get(v, ""))
+            sg = "".join(R_SIGN[s] for s in a["signs"])
+            items.append({"cons": cons, "v": vtxt, "inh": inh, "single": len(a["cons"]) <= 1, "has_v": vtxt != "", "sign": bool(sg), "sg": sg})
+        n = len(items)
+        # schwa deletion (andaza)
+        if n > 1 and items[-1].get("inh") and not items[-1]["sign"]:
+            items[-1]["v"], items[-1]["has_v"] = "", False
+        for i in range(n - 2, 0, -1):
+            it = items[i]
+            if it.get("inh") and not it["sign"] and items[i + 1].get("has_v") and items[i + 1].get("single") and items[i - 1].get("has_v"):
+                it["v"], it["has_v"] = "", False
+        res.append("".join(it["txt"] if "txt" in it else it["cons"] + it["v"] + it["sg"] for it in items))
+    return "".join(res)
+
+
+# ---- Shorthand chinh (illustrative) ----
+def _grp(chars, ang):
+    return {
+        chars[0]: ("line", ang, 44, False), chars[1]: ("line", ang, 64, False),
+        chars[2]: ("line", ang, 44, True), chars[3]: ("line", ang, 64, True),
+        chars[4]: ("curve", ang, 30, False),
+    }
+
+
+STENO = {}
+for _chars, _ang in (("कखगघङ", 0), ("चछजझञ", 60), ("टठडढण", 90), ("तथदधन", 125), ("पफबभम", -35)):
+    STENO.update(_grp(_chars, _ang))
+STENO.update({
+    "य": ("curve", 40, 34, False), "र": ("line", -70, 30, False), "ल": ("curve", -25, 38, False),
+    "व": ("curve", 100, 34, False), "श": ("curve", 90, 28, True), "ष": ("curve", 110, 28, True),
+    "स": ("circle", 0, 0, False), "ह": ("line", -90, 16, False),
+})
+V_POS = {"अ": .2, "आ": .2, "ा": .2, "इ": .5, "ई": .5, "ि": .5, "ी": .5, "ए": .5, "े": .5, "ऐ": .5, "ै": .5,
+         "उ": .8, "ऊ": .8, "ु": .8, "ू": .8, "ऋ": .8, "ृ": .8, "ओ": .8, "ो": .8, "औ": .8, "ौ": .8}
+V_LONG = set("आाईीऊूएेऐैओोऔौ")
+
+
+def steno_svg(word):
+    x = y = 0.0
+    strokes, marks, pending = [], [], []
+
+    def add_stroke(ch):
+        nonlocal x, y
+        spec = STENO.get(ch[0])
+        if not spec:
+            return
+        kind, ang, ln, heavy = spec
+        if kind == "circle":
+            strokes.append(("circle", x, y - 6, x, y - 6, False))
+            return
+        a = math.radians(ang)
+        x1, y1 = x + ln * math.cos(a), y + ln * math.sin(a)
+        strokes.append((kind, x, y, x1, y1, heavy))
+        x, y = x1, y1
+
+    def add_vowel(v, sign):
+        if v in ("a", "", None) or v not in V_POS:
+            return
+        item = (len(strokes) - 1, V_POS[v], v in V_LONG, sign)
+        (marks if strokes else pending).append(item)
+
+    for a in parse_aksaras(word):
+        if "raw" in a:
+            continue
+        for c in a["cons"]:
+            add_stroke(c)
+        add_vowel(a["vowel"], 1)
+        for s in a["signs"]:
+            add_stroke("न" if s in "ंँ" else "ह")
+    if strokes:
+        marks += [(0, 0.1, lg, -1) for (_, _, lg, _) in pending]
+    pts = [(0.0, 0.0)]
+    for k, x0, y0, x1, y1, _ in strokes:
+        pts += [(x0, y0), (x1, y1)]
+    items = []
+    for k, x0, y0, x1, y1, heavy in strokes:
+        sw = 4.4 if heavy else 1.8
+        if k == "circle":
+            items.append(f'<circle cx="{x0:.1f}" cy="{y0:.1f}" r="6" stroke-width="1.8"/>')
+            pts += [(x0 - 6, y0 - 6), (x0 + 6, y0 + 6)]
+        elif k == "curve":
+            dx, dy = x1 - x0, y1 - y0
+            ln = math.hypot(dx, dy) or 1
+            cx, cy = (x0 + x1) / 2 - dy / ln * ln * 0.5, (y0 + y1) / 2 + dx / ln * ln * 0.5
+            items.append(f'<path d="M{x0:.1f} {y0:.1f} Q{cx:.1f} {cy:.1f} {x1:.1f} {y1:.1f}" stroke-width="{sw}"/>')
+            pts.append((cx, cy))
+        else:
+            items.append(f'<line x1="{x0:.1f}" y1="{y0:.1f}" x2="{x1:.1f}" y2="{y1:.1f}" stroke-width="{sw}"/>')
+    dots = []
+    for idx, frac, lg, side in marks:
+        if idx < 0 or idx >= len(strokes):
+            px, py = 0.0, 0.0
+        else:
+            k, x0, y0, x1, y1, _ = strokes[idx]
+            dx, dy = x1 - x0, y1 - y0
+            ln = math.hypot(dx, dy) or 1
+            px, py = x0 + dx * frac - dy / ln * 9 * side, y0 + dy * frac + dx / ln * 9 * side
+        dots.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{3.6 if lg else 2.2}" fill="currentColor" stroke="none"/>')
+        pts.append((px, py))
+    if not strokes and not dots:
+        return ""
+    minx, maxx = min(p[0] for p in pts) - 14, max(p[0] for p in pts) + 14
+    miny, maxy = min(p[1] for p in pts) - 14, max(p[1] for p in pts) + 14
+    w, h = maxx - minx, maxy - miny
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w:.0f}" height="{h:.0f}" viewBox="{minx:.1f} {miny:.1f} {w:.1f} {h:.1f}" '
+        f'stroke="currentColor" fill="none" stroke-linecap="round">{"".join(items)}{"".join(dots)}</svg>'
+    )
+
+
+def steno_html(text):
+    cells = []
+    for w in text.split():
+        svg = steno_svg(w)
+        if svg:
+            cells.append(
+                f'<div style="text-align:center;margin:6px 12px;padding:8px 10px;border-radius:14px;'
+                f'background:rgba(255,126,179,.08);border:1px solid rgba(255,126,179,.25)">{svg}'
+                f'<div style="font-size:.85rem;opacity:.75">{html.escape(w)}</div></div>'
+            )
+    return '<div style="display:flex;flex-wrap:wrap;align-items:flex-end">' + "".join(cells) + "</div>"
+
+
+# ----------------------------------------------------------------------------
+# Tab: Hindi Steno
+# ----------------------------------------------------------------------------
+with t_steno:
+    st.subheader("🖋️ Hindi Steno")
+    st.caption("Hindi (Unicode) me kuch bhi likho ya paste karo. Neeche teen roop me output milega.")
+    steno_in = st.text_area("Hindi likho", value="भारत एक महान देश है", height=120, key="steno_in")
+    k_tab, s_tab, r_tab = st.tabs(["🔤 Kruti Dev", "✍️ Shorthand chinh", "🔡 Roman"])
+    with k_tab:
+        kd = to_kruti(steno_in)
+        st.code(kd, language=None, wrap_lines=True)
+        st.download_button("⬇️ Kruti Dev text (.txt)", kd.encode("utf-8"), "kruti_dev.txt")
+        st.caption(
+            "Ye text Word/Notepad me paste karke font **Kruti Dev 010** lagao tabhi Hindi dikhega. "
+            "Kruti Dev me ',' aur '?' ki keys alag hoti hain, isliye comma/prashn-chinh Word me alag se daalo. "
+            "Mushkil jodakshar me kabhi kabhi font ke hisaab se thoda farak ho sakta hai."
+        )
+    with s_tab:
+        st.html(steno_html(steno_in))
+        st.warning(
+            "Ye **practice ke liye banaya gaya saral (illustrative) shorthand** hai, kisi board/exam ki official Hindi aashulipi "
+            "ke chinh nahi. Exam ke liye apni steno book ke chinh hi use karo."
+        )
+        with st.expander("Is chinh-paddhati ka niyam"):
+            st.markdown(
+                "- **Disha (varg ke hisaab se):** क-वर्ग seedhi lakeer, च-वर्ग dhalan, ट-वर्ग neeche, त-वर्ग baayi dhalan, प-वर्ग upar dhalan.\n"
+                "- **Mota/patla:** ग, ज, ड, द, ब jaise ghosh varn **mote**; baaki **patle**. Mahaprann (ख, छ...) **lambe**.\n"
+                "- **Nasal** (ङ ञ ण न म): chhota mode hua chinh. **स:** chhota gola. **य व ल:** mode hue chinh. **र:** chhoti upar ki lakeer. **ह:** chhota tick.\n"
+                "- **Matra:** bindi. Chhoti matra = **chhoti bindi**, badi matra = **badi bindi**. Jagah: अ/आ shuruaat, इ/ई/ए/ऐ beech, उ/ऊ/ओ/औ ant ke paas."
+            )
+    with r_tab:
+        rm = to_roman(steno_in)
+        st.code(rm, language=None, wrap_lines=True)
+        st.caption("Roman me kuch shabd (jaise naam) ka uchcharan thoda alag ho sakta hai. Isse apne hisaab se edit kar lo.")
+
+# ----------------------------------------------------------------------------
 # Home
 # ----------------------------------------------------------------------------
 with t_home:
@@ -606,6 +1312,26 @@ with t_home:
     c4.metric("Saath me", f"{(today() - ss.since).days} din" if ss.since and ss.since != today() else "—")
 
     st.markdown(f'<div class="quote">{day_pick(DAILY_QUOTES)}</div>', unsafe_allow_html=True)
+    st.write("")
+    h1, h2 = st.columns(2)
+    with h1, st.container(border=True):
+        st.markdown("**📅 Aane wali khaas dates**")
+        ups_h = [u for u in upcoming_dates() if u[0] >= 0][:3]
+        if ups_h:
+            for left, name, d, _, _ in ups_h:
+                st.markdown(f"- {html.escape(name)}: **{'Aaj!' if left == 0 else str(left) + ' din baad'}**")
+        else:
+            st.caption("'Khaas Dates' tab me birthday/anniversary jodo.")
+    with h2, st.container(border=True):
+        st.markdown("**🌸 Partner care**")
+        st_h, avg_h = cycle_data()
+        ph_h = current_phase(st_h, avg_h, int(ss.period_len))
+        if ph_h:
+            nx = next_period(st_h, avg_h)
+            st.markdown(f"{PHASES[ph_h[0]]['label']}")
+            st.caption(f"Agla period andaza: {nx.strftime('%d %b')}" + (f" ({(nx - today()).days} din baad)" if nx >= today() else " (late)"))
+        else:
+            st.caption("'Cycle' tab me pehli date save karo.")
     st.write("")
     with st.container(border=True):
         st.markdown("**💡 Aaj ka love tip**")
