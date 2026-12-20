@@ -1181,6 +1181,21 @@ STENO.update({
     "ह": {"kind": "line", "ang": 90, "len": 20, "w": 1.8},
 })
 
+# ऋषि प्रणाली (हिन्दी संकेत लिपि), वर्णमाला पृष्ठ 13 ke hisaab se. Har varg ka teer = likhne ki disha.
+# patla = aghosh, mota = ghosh, beech me aadi lakeer (cross) = mahaprann. Jo akshar photo me saaf nahi padhe gaye
+# (नीचे RISHI_FALLBACK), unke liye apni saral prannali ka roop liya gaya hai.
+RISHI = dict(STENO)
+for _chars, _ang, _kind in (("कखगघ", 0, "line"), ("चछजझ", 240, "line"), ("टठडढ", -90, "line"), ("तथदध", -90, "arc"), ("पफबभ", -60, "line")):
+    for _i, _c in enumerate(_chars):
+        RISHI[_c] = {"kind": _kind, "ang": _ang, "len": 46, "w": 4.4 if _i >= 2 else 1.8, "cross": _i in (1, 3)}
+        if _kind == "arc":
+            RISHI[_c]["bulge"] = -1
+RISHI_FALLBACK = "ङञणनमयरलवशषसह"
+STENO_SYSTEMS = {
+    "Meri saral prannali": {"table": STENO, "fallback": ""},
+    "ऋषि प्रणाली (हिन्दी संकेत लिपि)": {"table": RISHI, "fallback": RISHI_FALLBACK},
+}
+
 # Swar nishaan: (stroke par jagah, nishaan ka prakar). dot=chhota, DOT=bada, dash=chhota tick, DASH=lamba tick
 V_MARK = {}
 for _vs, _pos, _kind in (
@@ -1223,13 +1238,14 @@ def _stroke_pt(s, t):
     return px, py, -ty / ln, tx / ln
 
 
-def steno_word(word, show_vowels=True):
+def steno_word(word, show_vowels=True, system=None):
     """Ek Hindi shabd ko shorthand ke SVG tukdon me badalta hai. Shuruaat (0,0) par, y neeche ki taraf."""
     strokes, marks, pending = [], [], []
     cur = {"x": 0.0, "y": 0.0, "ang": 0.0}
+    table = STENO_SYSTEMS[system or next(iter(STENO_SYSTEMS))]["table"]
 
     def add_cons(ch):
-        spec = STENO.get(ch[0])
+        spec = table.get(ch[0])
         if not spec:
             return None
         x, y = cur["x"], cur["y"]
@@ -1243,6 +1259,7 @@ def steno_word(word, show_vowels=True):
         s = {"k": "arc" if spec["kind"] == "arc" else "line", "x0": x, "y0": y, "x1": x + ux * ln, "y1": y + uy * ln, "w": spec["w"], "ang": ang}
         if spec["kind"] == "arc":
             s["bulge"] = spec["bulge"]
+        s["cross"] = spec.get("cross", False)
         if spec["kind"] == "nasal":
             nx, ny = _dir(ang + 90)
             s["loop"] = (x + nx * 3.6, y + ny * 3.6, 3.6)
@@ -1301,6 +1318,9 @@ def steno_word(word, show_vowels=True):
                 P(px, py)
         else:
             els.append(f'<path d="M{P(s["x0"], s["y0"])} L{P(s["x1"], s["y1"])}" stroke-width="{w}"{extra}/>')
+        if s.get("cross"):  # mahaprann: stroke ke beech aadi lakeer
+            cx_, cy_, cnx, cny = _stroke_pt(s, 0.5)
+            els.append(f'<path d="M{P(cx_ - cnx * 6.5, cy_ - cny * 6.5)} L{P(cx_ + cnx * 6.5, cy_ + cny * 6.5)}" stroke-width="1.8"/>')
         if "loop" in s:
             lx, ly, lr = s["loop"]
             els.append(f'<circle cx="{lx:.1f}" cy="{-ly:.1f}" r="{lr}" stroke-width="1.6"/>')
@@ -1374,21 +1394,22 @@ def steno_cards_svg(items, maxw=880, fixed=None, pad=16, gap=12, label_h=28, ink
     return svg, W, H
 
 
-def steno_page(text, show_vowels=True):
+def steno_page(text, show_vowels=True, system=None):
     items = []
     for w in text.split():
-        d = steno_word(w, show_vowels)
+        d = steno_word(w, show_vowels, system)
         if d:
             items.append((w, d))
     return steno_cards_svg(items) if items else None
 
 
-def steno_chart(kind):
+def steno_chart(kind, system=None):
     if kind == "cons":
         labels, cols = list("कखगघङपफबभमचछजझञटठडढणतथदधनयरलवशषसह"), 5
     else:
         labels, cols = ["का", "कि", "की", "कु", "कू", "के", "कै", "को", "कौ", "कं", "कः"], 6
-    items = [(c, steno_word(c)) for c in labels]
+    fb = STENO_SYSTEMS[system or next(iter(STENO_SYSTEMS))]["fallback"]
+    items = [(c + ("*" if c in fb else ""), steno_word(c, True, system)) for c in labels]
     cw, ch = 112, 122
     return steno_cards_svg(items, maxw=cols * cw + (cols - 1) * 12, fixed=(cw, ch))
 
@@ -1420,40 +1441,58 @@ with t_steno:
             "Mushkil jodakshar me kabhi kabhi font ke hisaab se thoda farak ho sakta hai."
         )
     with s_tab:
+        sys_name = st.selectbox("Prannali chuno", list(STENO_SYSTEMS), key="steno_sys")
+        is_rishi = sys_name != "Meri saral prannali"
         show_v = st.toggle(
             "Swar / matra ke nishaan dikhao",
             value=True,
             help="Band karoge to sirf vyanjan ki lakeerein banengi. Tez likhne ke liye yahi 'skeleton' roop chalta hai.",
         )
-        page = steno_page(steno_in, show_v)
+        page = steno_page(steno_in, show_v, sys_name)
         if page:
             svg_s, w_s, _ = page
             show_svg(svg_s, w_s)
             st.download_button("⬇️ Shorthand image (.svg)", svg_s.encode("utf-8"), "shorthand.svg", "image/svg+xml")
         else:
             st.info("Upar Hindi shabd likho, yahan unke chinh bann jayenge.")
-        st.warning(
-            "Ye **practice ke liye banaya gaya saral (illustrative) shorthand** hai, kisi board/exam ki official Hindi aashulipi "
-            "ke chinh nahi. Exam ke liye apni steno book ke chinh hi use karo."
-        )
+        if is_rishi:
+            st.info(
+                "**ऋषि प्रणाली:** क/च/ट/त/प वर्ग ke chinh aapki book (वर्णमाला, पृष्ठ 13) ke hisaab se hain. "
+                "**\\*** wale akshar book ki photo me saaf nahi padhe gaye, unke liye apni saral prannali ka roop laga hai. "
+                "Swar (matra) ke chinh bhi abhi apne hain."
+            )
+        else:
+            st.warning(
+                "Ye **practice ke liye banaya gaya saral (illustrative) shorthand** hai, kisi board/exam ki official Hindi aashulipi "
+                "ke chinh nahi. Exam ke liye apni steno book ke chinh hi use karo."
+            )
         with st.expander("📖 Chinh chart: har akshar kaise likhna hai"):
             st.markdown("**Vyanjan** (har akshar pichhle akshar ke ant se shuru hota hai)")
-            c_svg, c_w, _ = steno_chart("cons")
+            c_svg, c_w, _ = steno_chart("cons", sys_name)
             show_svg(c_svg, c_w)
             st.markdown("**Matra / chinh** (yahan 'क' par lagakar dikhaye hain)")
-            v_svg, v_w, _ = steno_chart("vowel")
+            v_svg, v_w, _ = steno_chart("vowel", sys_name)
             show_svg(v_svg, v_w)
-            st.markdown(
-                "- **Disha (varg ke hisaab se):** क-वर्ग seedhi (—), प-वर्ग halki upar dhalan, च-वर्ग tez upar dhalan (/), "
-                "ट-वर्ग seedhi neeche (|), त-वर्ग tirchhi neeche (\\).\n"
-                "- **Varg me 5 akshar:** 1) patli chhoti 2) patli **lambi** (mahaprann) 3) **moti** chhoti (ghosh) 4) **moti lambi** 5) nasal: chhoti lakeer, shuru me chhota gola.\n"
-                "- **य:** neeche jhuka chhota chaap, **र:** upar ubhra chaap, **ल:** khada chaap jo baayin taraf jhuka hai, **व:** khada chaap jo daayin taraf jhuka hai.\n"
-                "- **स:** chhota gola, **श:** bada gola, **ष:** bada **mota** gola. **ह:** chhoti upar ki tick.\n"
-                "- **Swar:** lakeer ke paas nishaan. Jagah: अ/आ shuruaat, इ/ई/ए/ऐ beech, उ/ऊ/ओ/औ ant ke paas. "
-                "Chhota bindu = chhota swar, bada bindu = lamba swar, chhoti tick = ए/ओ, lambi tick = ऐ/औ.\n"
-                "- **ं / ँ:** lakeer ke ant par chhota khali gola. **ः:** ant par do bindu. **ऋ/ृ:** do chhote bindu.\n"
-                "- **Sirf swar wale shabd** (jaise आ) ek halki dotted aadhar-lakeer par likhe jaate hain. Nukta alag se nahi dikhaya jata."
-            )
+            if is_rishi:
+                st.markdown(
+                    "- **Disha (teer):** क-वर्ग → (baayen se daayen), च-वर्ग ↙ (upar se neeche-baayen), ट-वर्ग ↓ (seedhi neeche), "
+                    "त-वर्ग khada chaap \"(\" (upar se neeche), प-वर्ग ↘ (upar se neeche-daayen).\n"
+                    "- **Varg ke 4 roop:** 1) patli lakeer 2) patli + **beech me aadi lakeer** (mahaprann) 3) **moti** lakeer (ghosh) 4) moti + aadi lakeer.\n"
+                    "- **Jodna:** har akshar pichhle ke ant se shuru hota hai.\n"
+                    "- **\\*** wale akshar: photo me saaf nahi the, abhi apni saral prannali ka roop."
+                )
+            else:
+                st.markdown(
+                    "- **Disha (varg ke hisaab se):** क-वर्ग seedhi (—), प-वर्ग halki upar dhalan, च-वर्ग tez upar dhalan (/), "
+                    "ट-वर्ग seedhi neeche (|), त-वर्ग tirchhi neeche (\\).\n"
+                    "- **Varg me 5 akshar:** 1) patli chhoti 2) patli **lambi** (mahaprann) 3) **moti** chhoti (ghosh) 4) **moti lambi** 5) nasal: chhoti lakeer, shuru me chhota gola.\n"
+                    "- **य:** neeche jhuka chhota chaap, **र:** upar ubhra chaap, **ल:** khada chaap jo baayin taraf jhuka hai, **व:** khada chaap jo daayin taraf jhuka hai.\n"
+                    "- **स:** chhota gola, **श:** bada gola, **ष:** bada **mota** gola. **ह:** chhoti upar ki tick.\n"
+                    "- **Swar:** lakeer ke paas nishaan. Jagah: अ/आ shuruaat, इ/ई/ए/ऐ beech, उ/ऊ/ओ/औ ant ke paas. "
+                    "Chhota bindu = chhota swar, bada bindu = lamba swar, chhoti tick = ए/ओ, lambi tick = ऐ/औ.\n"
+                    "- **ं / ँ:** lakeer ke ant par chhota khali gola. **ः:** ant par do bindu. **ऋ/ृ:** do chhote bindu.\n"
+                    "- **Sirf swar wale shabd** (jaise आ) ek halki dotted aadhar-lakeer par likhe jaate hain. Nukta alag se nahi dikhaya jata."
+                )
     with r_tab:
         rm = to_roman(steno_in)
         st.code(rm, language=None, wrap_lines=True)
