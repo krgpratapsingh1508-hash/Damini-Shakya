@@ -124,6 +124,15 @@ div[data-testid="stMetric"] {background: rgba(255,126,179,.09); padding: .7rem 1
 .ucard .avatar {width: 46px; height: 46px; border-radius: 50%; flex: none; display: grid; place-items: center;
                 background: linear-gradient(135deg,#ff5f8f,#b388eb); color: #fff; font-weight: 700; font-size: 1.2rem;}
 .ucard .muted {opacity: .6; font-size: .82rem;}
+/* Photo: tap karo to badi, dobara tap karo to normal (sirf CSS, <details> se) */
+.ucard details.avwrap {flex: none; margin: 0;}
+.ucard details.avwrap > summary {list-style: none; cursor: zoom-in; outline: none; -webkit-tap-highlight-color: transparent;}
+.ucard details.avwrap > summary::-webkit-details-marker {display: none;}
+.ucard .avatar {overflow: hidden; transition: all .25s ease;}
+.ucard .avatar img {width: 100%; height: 100%; object-fit: cover; display: block;}
+.ucard:has(details[open]) {flex-direction: column; text-align: center;}
+.ucard details[open] .avatar {width: 200px; height: 200px; font-size: 5rem; cursor: zoom-out;
+                              box-shadow: 0 10px 28px rgba(200,100,150,.35);}
 
 /* ---- Login ---- */
 .login-hero {text-align: center; margin: 1.2rem 0 1.2rem;}
@@ -475,6 +484,34 @@ def is_admin():
     return ss.get("user") == ADMIN_USER
 
 
+def get_avatar(username):
+    """User ki apni photo (data-URI) ya None."""
+    return load_users().get(username or "", {}).get("avatar") or None
+
+
+def set_avatar(username, raw_bytes):
+    """Koi bhi photo -> chorus 256x256 JPEG, us user ke record me save."""
+    from io import BytesIO
+
+    from PIL import Image, ImageOps
+
+    img = ImageOps.exif_transpose(Image.open(BytesIO(raw_bytes)))
+    img = ImageOps.fit(img.convert("RGB"), (256, 256), method=Image.LANCZOS)
+    buf = BytesIO()
+    img.save(buf, "JPEG", quality=85, optimize=True)
+    uri = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+    users = load_users()
+    if username in users:
+        users[username]["avatar"] = uri
+        save_users(users)
+
+
+def clear_avatar(username):
+    users = load_users()
+    if username in users and users[username].pop("avatar", None) is not None:
+        save_users(users)
+
+
 def account_gender():
     """Admin ne account banate waqt jo gender set kiya (Ladka / Ladki), warna None."""
     g = load_users().get(ss.get("user") or "", {}).get("gender")
@@ -749,8 +786,10 @@ if not ss.get("user"):
 # ----------------------------------------------------------------------------
 with st.sidebar:
     shown = ss.my_name.strip() or ss.user
+    _photo = get_avatar(ss.user)
+    _inner = f'<img src="{_photo}" alt="">' if _photo else html.escape(shown[:1].upper())
     st.markdown(
-        f'<div class="ucard"><div class="avatar">{html.escape(shown[:1].upper())}</div>'
+        f'<div class="ucard"><details class="avwrap"><summary class="avatar">{_inner}</summary></details>'
         f'<div><b>{html.escape(shown)}</b><br><span class="muted">@{html.escape(ss.user)}</span></div></div>',
         unsafe_allow_html=True,
     )
@@ -758,6 +797,21 @@ with st.sidebar:
 
     with st.expander("⚙️ Settings", expanded=not ss.my_name.strip()):
         ss.my_name = st.text_input("Tumhara naam", value=ss.my_name)
+        _av_up = st.file_uploader(
+            "🖼️ Apni photo / logo (kuch bhi)", type=["png", "jpg", "jpeg", "webp", "gif", "bmp"],
+            key=f"av_up_{ss.get('_av_n', 0)}",
+        )
+        if _av_up is not None:
+            try:
+                set_avatar(ss.user, _av_up.getvalue())
+                ss._av_n = ss.get("_av_n", 0) + 1
+                st.rerun()
+            except Exception as e:  # noqa: BLE001
+                st.error(f"Photo nahi chali: {e}")
+        if get_avatar(ss.user) and st.button("🗑️ Photo hatao", width="stretch"):
+            clear_avatar(ss.user)
+            st.rerun()
+        st.caption("Sidebar me photo par tap karo to badi hogi, dobara tap karo to normal.")
         _ag = account_gender()
         if _ag:
             ss.my_gender = _ag
