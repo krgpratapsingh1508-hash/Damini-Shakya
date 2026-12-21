@@ -168,6 +168,12 @@ table.cal td.t {outline: 2px solid #ff5f8f; outline-offset: 1px; font-weight: 70
 table.cal td.lg {position:relative;}
 table.cal td.lg::after {content:""; position:absolute; bottom:2px; left:50%; width:4px; height:4px; margin-left:-2px; border-radius:50%; background:currentColor; opacity:.7;}
 @media (max-width: 640px) {.cyc-hero {flex-direction:column; text-align:center;} .cyc-ring {flex-basis:auto;}}
+
+.cyc-chip {display:inline-block; padding:.25rem .8rem; border-radius:999px; font-size:.85rem; font-weight:600; margin:.15rem .3rem .15rem 0;
+           background:#ff5f8f1f; border:1px solid var(--line);}
+.wk {display:flex; gap:6px; margin:.3rem 0 1rem;}
+.wk div {flex:1; text-align:center; padding:.45rem .1rem; border-radius:14px; border:1px solid; font-size:.8rem; line-height:1.25;}
+.wk b {display:block; font-size:.72rem; opacity:.75;}
 </style>
 """
 )
@@ -482,6 +488,47 @@ def is_girl():
 
 
 # ----------------------------------------------------------------------------
+# Partner link: ladka request bheje, ladki allow kare
+# ----------------------------------------------------------------------------
+def load_links():
+    v = _read_json(data_dir() / "links.json", [])
+    return v if isinstance(v, list) else []
+
+
+def save_links(links):
+    _write_json(data_dir() / "links.json", links)
+
+
+def girl_accounts():
+    users = load_users()
+    out = []
+    for k, rec in users.items():
+        g = rec.get("gender")
+        if g is None:
+            g = (_read_json(user_file(k), {}) or {}).get("my_gender")
+        if g == "Ladki":
+            out.append(k)
+    return sorted(out)
+
+
+def disp_name(u):
+    rec = load_users().get(u, {})
+    return rec.get("name") or u
+
+
+def set_link_status(boy, girl, status, **extra):
+    links = load_links()
+    for l in links:
+        if l["boy"] == boy and l["girl"] == girl:
+            l["status"] = status
+            l.update(extra)
+            break
+    else:
+        links.append({"boy": boy, "girl": girl, "status": status, "share_mood": True, "created": today().isoformat(), **extra})
+    save_links(links)
+
+
+# ----------------------------------------------------------------------------
 # Theme / colour (admin har account ke liye chunta hai)
 # ----------------------------------------------------------------------------
 THEMES = {
@@ -775,6 +822,7 @@ PAGES = {
 }
 if not is_girl():
     PAGES.pop("🌸 Meri Cycle", None)
+    PAGES["💞 Partner Care"] = "pcare"
 if is_admin():
     PAGES["🛡️ Admin"] = "admin"
 ss.setdefault("page", "🏠 Home")
@@ -1245,6 +1293,65 @@ CYC_MOOD_SCORE = {"😄 Khush": 5, "🥰 Pyaar bhara": 5, "😌 Shaant": 4, "�
 CYC_SYMPTOMS = ["Cramps", "Sir dard", "Bloating", "Kamar dard", "Pimples", "Cravings", "Thakaan", "Mood swings", "Nausea", "Neend kam"]
 CYC_FLOWS = ["Koi nahi", "Halka", "Medium", "Heavy"]
 CYC_KIT = ["Pads / tampon / cup", "Garam paani ki bottle", "Pain relief (doctor ki salah se)", "Extra underwear", "Wet wipes", "Chocolate / snacks", "Comfy kapde", "Paani ki bottle"]
+BOY = {
+    "period": {
+        "do": ["Aaj uske kaam halke karo: khana, chai, ghar ka kaam tum sambhalo 🍳", "Garam paani ki bottle ya garam chai bina bole la do 🫖", "Uski favourite chocolate ya comfort food le aao 🍫", "Pyaar se pucho 'kuch chahiye?' aur jo bole turant kar do", "Saath baithkar movie ya series, bina zyada sawal ke 🎬"],
+        "dont": ["'Itna dard to normal hota hai' kabhi mat bolna", "Uske mood ya gusse par comment mat karo", "Bahas ya purani baatein mat chhedo", "Bahar chalne ka pressure mat do"],
+        "msgs": ["{n}, aaj tabiyat kaisi hai? Tum bas aaram karo, baaki sab main sambhal lunga. Kuch chahiye to bol dena 🫶", "Aaj tumhara din slow rakhna, {n}. Garam chai, comfy blanket aur mera saath. Dard ho to bata dena, main hoon na 🤗"],
+        "surprise": ["Uska favourite dessert ghar le aao 🍰", "Ek chhota handwritten note aur chocolate ✍️🍫", "Pair ya kandhe ki halki massage ka offer 💆"],
+    },
+    "follicular": {
+        "do": ["Date ya outing plan karo, uski energy achhi hai 🌿", "Uske plans aur ideas dhyan se suno 👂", "Saath me walk ya workout 🚶"],
+        "dont": ["Uske plans me rukavat mat bano", "Phone me ghuse mat raho, saath rehkar bhi saath raho"],
+        "msgs": ["{n}, aaj mausam bhi achha hai aur tum bhi. Is weekend kahin ghoomne chalein? 🌿", "Tumhare saath ka har din achha hota hai, aaj kya plan hai? 😄"],
+        "surprise": ["Achanak picnic ya long drive ☕🚗", "Uske favourite cafe me table book kar do 🍜"],
+    },
+    "ovulation": {
+        "do": ["Quality time do aur dil khol kar tareef karo 💞", "Date night plan karo 🌹", "Chhoti si compliment roz ki tarah, par aaj specific wali"],
+        "dont": ["Dost ya phone ko uske upar tarjeeh mat do", "Taareef ko rasm ki tarah mat bolo, dil se bolo"],
+        "msgs": ["{n}, aaj tum aur bhi khush lag rahi ho. Chalo aaj shaam thodi si date ho jaye? 🌹", "Tumhare liye ek chhota sa plan hai, coffee ya long drive? ☕"],
+        "surprise": ["Phool ya uska pasandida gift 🌷", "Candle light dinner ghar par 🕯️"],
+    },
+    "luteal": {
+        "do": ["Ghar par cozy shaam: movie aur snacks 🍿", "Uski to-do list halki karwao, kuch kaam tum le lo", "Meetha ya comfort food 🍲"],
+        "dont": ["Zyada plans ya pressure mat daalo", "Chhoti baaton par mat ulajho"],
+        "msgs": ["{n}, aaj ghar par chill karte hain? Movie, snacks aur tum. Bas itna kaafi hai 🍿", "Kaam ka stress mat lo, thoda aaram karo. Aaj main tumhare liye kuch special banata hoon 🍲"],
+        "surprise": ["Uska favourite khana banao ya mangwao 🍽️", "Ek chhoti playlist uske liye 🎶"],
+    },
+    "pms": {
+        "do": ["Dhairya rakho aur pehle suno 👂", "Meetha ready rakho: dark chocolate ya ice-cream 🍫", "'Main hoon na' bolo, solution mat do 🤍", "Ghar ke kaam me madad karo"],
+        "dont": ["Uske mood ko personally mat lo", "'PMS hai kya?' kabhi mat bolna 🙅", "Bahas jeetne ki koshish mat karo", "Uske khane ya cravings par comment mat karo"],
+        "msgs": ["{n}, agar aaj mood upar-neeche ho to bhi koi baat nahi. Main sunta hoon, bina judge kiye 🤍", "Aaj tumhare liye kuch meetha laaunga. Bas bol do, {n} 🍫"],
+        "surprise": ["Uski favourite chocolate bina bole 🍫", "Ek 'tum jaisi ho waisi hi sabse achhi ho' note 💌"],
+    },
+    "late": {
+        "do": ["Pressure ya andaze mat lagao, pyaar se pucho 🤍", "Stress kam karne me madad karo: chai, walk, halki baatein ☕", "Bas saath raho aur sabr rakho"],
+        "dont": ["'Pregnant to nahi?' jaise sawal mat pucho", "Panic ya jaldbazi mat karo", "Use akela mat chhodo"],
+        "msgs": ["{n}, koi tension mat lena, cycle kabhi kabhi upar-neeche hota hai. Main hoon na saath 🫶", "Aaj thoda relax karte hain, {n}. Chai pe baat karein? ☕"],
+        "surprise": ["Uski pasand ki chai ya coffee ☕", "Ek lambi walk saath me 🌿"],
+    },
+}
+BOY_MOOD = {
+    "😄 Khush": "Wo khush hai: saath me hanso aur ek chhota plan banao 🎈",
+    "🥰 Pyaar bhara": "Wo pyaar ke mood me hai: time do, tareef karo, ek hug 🤗",
+    "😌 Shaant": "Wo shaant hai: sukoon wali shaam, bina shor ke 🕯️",
+    "😐 Theek": "Bas theek hai: ek chhota gesture uska din bana sakta hai 🌼",
+    "😴 Thaki hui": "Wo thaki hui hai: kaam apne upar lo aur aaram karne do 🛋️",
+    "😢 Udaas": "Wo udaas hai: solutions mat do, bas suno aur gale lagao 🫂",
+    "😤 Chidchidi": "Wo chidchidi hai: bahas mat karo, thoda space aur ek meethi cheez 🍫",
+}
+BOY_SYMPTOM = {
+    "Cramps": "Cramps hain: garam paani ki bottle ya garam chai de do 🔥",
+    "Sir dard": "Sir dard hai: roshni kam karo aur halki si head massage 💆",
+    "Bloating": "Bloating hai: namkeen/junk mat khilao, garam paani aur aaram 💧",
+    "Kamar dard": "Kamar dard hai: halki massage ya garam sekai ka offer do 🤲",
+    "Pimples": "Pimples par kabhi comment mat karna, wo pehle se hi pareshan hogi 🤐",
+    "Cravings": "Cravings hain: uski pasand ka meetha ya snack le aao 🍫",
+    "Thakaan": "Thakaan hai: ghar ke kaam tum kar do, use aaram karne do 😴",
+    "Mood swings": "Mood swings hain: sabr rakho, bahas me mat padho 🤍",
+    "Nausea": "Nausea hai: adrak wali chai aur halka khana de do 🫚",
+    "Neend kam": "Neend kam hai: shor kam rakho aur use so jaane do 🌙",
+}
 
 
 def cyc_ring_svg(day, avg, plen):
@@ -1300,8 +1407,12 @@ def cyc_streak():
 
 
 def cycle_data():
-    starts = sorted({date.fromisoformat(x) for x in ss.cycle_starts})
-    avg = int(ss.cycle_len)
+    return cycle_data_from(ss.cycle_starts, ss.cycle_len)
+
+
+def cycle_data_from(starts_iso, cycle_len):
+    starts = sorted({date.fromisoformat(x) for x in (starts_iso or [])})
+    avg = int(cycle_len or 28)
     if len(starts) >= 2:
         gaps = [(b - a).days for a, b in zip(starts[:-1], starts[1:])][-6:]
         gaps = [g for g in gaps if 18 <= g <= 60]
@@ -1343,6 +1454,27 @@ def current_phase(starts, avg, plen):
     if d < ovd - 2:
         return "follicular", d
     return "luteal", d
+
+
+def phase_on(starts, avg, plen, d):
+    """Kisi bhi (aane wale) din ka phase andaza. 'late' yahan nahi aata."""
+    if not starts:
+        return None
+    last = starts[-1]
+    k = max(0, (d - last).days // avg)
+    dd = (d - (last + timedelta(days=k * avg))).days
+    if dd < 0:
+        return None
+    ovd = avg - 14
+    if dd < plen:
+        return "period"
+    if dd >= avg - 5:
+        return "pms"
+    if ovd - 2 <= dd <= ovd + 1:
+        return "ovulation"
+    if dd < ovd - 2:
+        return "follicular"
+    return "luteal"
 
 
 def next_period(starts, avg):
@@ -1485,6 +1617,148 @@ if cur == "dates":
             st.rerun()
 
 # ----------------------------------------------------------------------------
+# Partner Care (ladke ke liye): ladki ne allow kiya ho to uski cycle ka summary + salah
+# ----------------------------------------------------------------------------
+def boy_advice(key, mood, symptoms, days_to_next):
+    """(kya karo, kya na karo, alerts) lauta deta hai."""
+    do, alerts = [], []
+    for s_ in symptoms[:3]:
+        if s_ in BOY_SYMPTOM:
+            do.append(BOY_SYMPTOM[s_])
+    if mood in BOY_MOOD:
+        do.append(BOY_MOOD[mood])
+    for t in BOY[key]["do"]:
+        if len(do) >= 7:
+            break
+        do.append(t)
+    if key != "period" and days_to_next is not None and 0 <= days_to_next <= 3:
+        alerts.append(f"Period {days_to_next} din me aa sakta hai. Chocolate, garam paani ki bottle aur extra pyaar ready rakho 🍫")
+    if key == "pms":
+        alerts.append("PMS ke din hain: uska mood tumse nahi, hormones se upar-neeche ho sakta hai. Sabr aur meetha saath rakho 🤍")
+    if key == "late":
+        alerts.append("Period abhi nahi aaya. Pressure mat do, pyaar se saath raho 🫶")
+    return do, BOY[key]["dont"], alerts
+
+
+def partner_dashboard(link):
+    girl = link["girl"]
+    gname = disp_name(girl)
+    data = _read_json(user_file(girl), None)
+    if not data or not data.get("cycle_starts"):
+        st.info(f"{gname} ne abhi apni cycle ki date save nahi ki. Jaise hi wo date daalegi, yahan summary dikhega 🌸")
+        return
+    starts, avg = cycle_data_from(data.get("cycle_starts"), data.get("cycle_len", 28))
+    plen = int(data.get("period_len", 5))
+    ph = current_phase(starts, avg, plen)
+    if not ph:
+        st.info("Abhi cycle ka andaza nahi ban paya.")
+        return
+    key, dayn = ph
+    info = CYC[key]
+    nxt = next_period(starts, avg)
+    dd = (today() - starts[-1]).days + 1
+    dtn = (nxt - today()).days
+    share = bool(link.get("share_mood"))
+    log = data.get("cyc_log", {}) or {}
+    ent = log.get(today().isoformat()) or {}
+    mood = ent.get("mood") if share else None
+    syms = list(ent.get("symptoms", [])) if share else []
+    nxt_txt = f"Agla period andaza: <b>{nxt.strftime('%d %b')}</b> ({dtn} din baad)" if dtn >= 0 else f"Period <b>{-dtn} din</b> late hai"
+    st.markdown(
+        f'<div class="cyc-hero">{cyc_ring_svg(dd, avg, plen)}<div class="cyc-txt">'
+        f'<b style="font-size:1.15rem">{html.escape(gname)} ki cycle</b><br>'
+        f'<span class="pill">{info["label"]}</span>'
+        f'<p class="cyc-desc">{html.escape(info["desc"])}</p><p class="cyc-next">{nxt_txt}</p></div></div>',
+        unsafe_allow_html=True,
+    )
+    # aaj ka haal
+    chips = f'<span class="cyc-chip">{info["label"]}</span>'
+    if share:
+        chips += f'<span class="cyc-chip">{html.escape(mood)}</span>' if mood else '<span class="cyc-chip">Aaj ka mood abhi nahi bataya</span>'
+        chips += "".join(f'<span class="cyc-chip">{html.escape(s_)}</span>' for s_ in syms)
+    else:
+        chips += '<span class="cyc-chip">Mood share nahi hota</span>'
+    st.markdown("**📍 Aaj ka haal**")
+    st.markdown(chips, unsafe_allow_html=True)
+
+    do, dont, alerts = boy_advice(key, mood, syms, dtn)
+    for a_ in alerts:
+        st.warning(a_)
+    c1, c2 = st.columns(2)
+    c1.markdown('<div class="cyc-card"><h5>💡 Tumhe aaj kya karna chahiye</h5><ul>' + "".join(f"<li>{html.escape(x)}</li>" for x in do) + "</ul></div>", unsafe_allow_html=True)
+    c2.markdown('<div class="cyc-card"><h5>🚫 Ye mat karna</h5><ul>' + "".join(f"<li>{html.escape(x)}</li>" for x in dont) + "</ul></div>", unsafe_allow_html=True)
+
+    # agle 7 din
+    st.markdown("**📅 Agle 7 din**")
+    cells = ""
+    for i in range(7):
+        d = today() + timedelta(days=i)
+        k = phase_on(starts, avg, plen, d)
+        if i == 0:
+            k = key
+        col = CYC[k]["color"]
+        cells += (f'<div style="background:{col}22;border-color:{col}88"><b>{d.strftime("%a")}</b>{d.strftime("%d")}<br>'
+                  f'<span>{CYC[k]["label"].split()[0]}</span></div>')
+    st.markdown(f'<div class="wk">{cells}</div>', unsafe_allow_html=True)
+
+    # message + surprise
+    with st.container(border=True):
+        st.markdown("**💌 Ye message bhejo**")
+        if st.button("✨ Message banao", key="pc_msg"):
+            ss.pc_msg_text = random.choice(BOY[key]["msgs"]).replace("{n}", ss.partner_name.strip() or gname)
+        if ss.get("pc_msg_text"):
+            msg_card(ss.pc_msg_text)
+            wa_button(ss.pc_msg_text)
+    with st.container(border=True):
+        st.markdown("**🎁 Aaj ka surprise idea**")
+        st.write(day_pick(BOY[key]["surprise"]))
+    if share:
+        recent = [(k, log[k]) for k in sorted(log, reverse=True)[:7] if log[k].get("mood")]
+        if recent:
+            st.markdown("**🌈 Pichle din ka mood**")
+            st.markdown("".join(f'<span class="cyc-chip">{date.fromisoformat(k).strftime("%d %b")} · {html.escape(v["mood"])}</span>' for k, v in recent), unsafe_allow_html=True)
+    st.caption("🔒 Ye jaankari tabhi dikhti hai jab wo allow kare. Uske personal notes kabhi share nahi hote. Ye andaza hai, medical advice nahi.")
+
+
+if cur == "pcare":
+    st.subheader("💞 Partner Care")
+    me = ss.user
+    mine = [l for l in load_links() if l["boy"] == me]
+    act = next((l for l in mine if l["status"] == "accepted"), None)
+    pend = next((l for l in mine if l["status"] == "pending"), None)
+    rej = next((l for l in mine if l["status"] == "rejected"), None)
+    if act:
+        partner_dashboard(act)
+        with st.expander("⚙️ Link hatao"):
+            ok_rm = st.selectbox("Partner Care link hatana hai?", ["Not Confirmation", "Confirmation"], key="pc_rm")
+            if st.button("🔌 Link hatao", disabled=ok_rm != "Confirmation"):
+                set_link_status(act["boy"], act["girl"], "removed")
+                st.rerun()
+    elif pend:
+        st.info(f"💌 {disp_name(pend['girl'])} ko request bhej di hai. Jaise hi wo allow karegi, yahan uski cycle ka summary dikhega.")
+        if st.button("↩️ Request wapas lo"):
+            set_link_status(pend["boy"], pend["girl"], "removed")
+            st.rerun()
+    else:
+        st.markdown(
+            "Apni partner se request bhejo. Wo **allow** karegi to tumhe uski cycle ka saaf summary dikhega "
+            "aur ye bhi ki tumhe kab kya karna chahiye, taaki tum uska sahi se saath de sako 💖"
+        )
+        if rej:
+            st.warning(f"{disp_name(rej['girl'])} ne abhi allow nahi kiya. Chaho to pyaar se pooch kar dobara request bhej sakte ho.")
+        gl = girl_accounts()
+        if not gl:
+            st.info("Abhi koi girl account nahi hai. Admin se kaho ki partner ka account banaye (gender: Ladki).")
+        else:
+            with st.form("pc_req"):
+                g_sel = st.selectbox("Kisko request bhejni hai?", gl, format_func=lambda k: f"{disp_name(k)}  (@{k})")
+                go_req = st.form_submit_button("💌 Request bhejo", type="primary", width="stretch")
+            if go_req:
+                set_link_status(me, g_sel, "pending")
+                st.rerun()
+
+
+# ----------------------------------------------------------------------------
 # Tab: Cycle
 # ----------------------------------------------------------------------------
 if cur == "cycle":
@@ -1493,7 +1767,10 @@ if cur == "cycle":
     starts, avg = cycle_data()
     plen = int(ss.period_len)
     ph = current_phase(starts, avg, plen)
-    t_today, t_log, t_cal, t_ins, t_care = st.tabs(["🏠 Aaj", "📝 Check-in", "📆 Calendar", "📊 Insights", "💖 Self-care"])
+    _pend = [l for l in load_links() if l["girl"] == ss.user and l["status"] == "pending"]
+    if _pend:
+        st.info("💌 Tumhe partner request aayi hai. 'Partner' tab me dekho aur allow ya mana karo.")
+    t_today, t_log, t_cal, t_ins, t_care, t_pt = st.tabs(["🏠 Aaj", "📝 Check-in", "📆 Calendar", "📊 Insights", "💖 Self-care", "💞 Partner"])
 
     # ---------------- Aaj ----------------
     with t_today:
@@ -1669,6 +1946,40 @@ if cur == "cycle":
                 "- Bahut chakkar, bukhar ya kamzori"
             )
             st.caption("Ye general jaankari hai, diagnosis nahi.")
+
+    # ---------------- Partner ----------------
+    with t_pt:
+        _links = load_links()
+        _act = next((l for l in _links if l["girl"] == ss.user and l["status"] == "accepted"), None)
+        _pend = [l for l in _links if l["girl"] == ss.user and l["status"] == "pending"]
+        st.markdown("Partner ko tumhari cycle ka summary tabhi dikhta hai jab **tum allow** karo. Tum jab chaho band kar sakti ho.")
+        if _act:
+            st.success(f"💞 {disp_name(_act['boy'])} (@{_act['boy']}) ko tumhari cycle ka summary dikhta hai.")
+            _opts = ["Haan, mood aur symptoms bhi", "Nahi, sirf cycle phase"]
+            _pick = st.selectbox("Mood aur symptoms bhi dikhayein?", _opts, index=0 if _act.get("share_mood") else 1, key="pt_share")
+            if (_pick == _opts[0]) != bool(_act.get("share_mood")):
+                set_link_status(_act["boy"], _act["girl"], "accepted", share_mood=(_pick == _opts[0]))
+                st.rerun()
+            st.caption("Jo wo dekhta hai: cycle ka phase, agla period, aaj ka mood/symptoms (agar allow hai) aur uske liye salah. Tumhare notes (dil ki baat) kabhi share nahi hote.")
+            _sure = st.selectbox("Sharing band karni hai?", ["Not Confirmation", "Confirmation"], key="pt_stop")
+            if st.button("🔌 Sharing band karo", disabled=_sure != "Confirmation"):
+                set_link_status(_act["boy"], _act["girl"], "removed")
+                st.rerun()
+        elif not _pend:
+            st.info("Abhi koi partner link nahi hai. Tumhara partner apne account se request bhejega.")
+        for _l in _pend:
+            with st.container(border=True):
+                st.markdown(f"💌 **{disp_name(_l['boy'])}** (@{_l['boy']}) tumhari cycle ka summary dekhna chahta hai, taaki wo tumhara better saath de sake.")
+                _c1, _c2 = st.columns(2)
+                if _c1.button("✅ Allow karo", key=f"ok_{_l['boy']}", type="primary", width="stretch", disabled=bool(_act)):
+                    set_link_status(_l["boy"], _l["girl"], "accepted")
+                    st.rerun()
+                if _c2.button("❌ Mana karo", key=f"no_{_l['boy']}", width="stretch"):
+                    set_link_status(_l["boy"], _l["girl"], "rejected")
+                    st.rerun()
+                if _act:
+                    st.caption("Pehle purana link band karo, phir naya allow kar sakti ho.")
+
     st.caption("⚠️ Ye calendar-method ka andaza hai. Ise family planning ya medical faisle ke liye use mat karo.")
 
 # ----------------------------------------------------------------------------
@@ -2236,9 +2547,21 @@ if cur == "home":
                 st.caption(f"Agla period andaza: {nx.strftime('%d %b')}" + (f" ({(nx - today()).days} din baad)" if nx >= today() else " (late)"))
             else:
                 st.caption("'Meri Cycle' tab me pehli date save karo.")
+            if any(l["girl"] == ss.user and l["status"] == "pending" for l in load_links()):
+                st.info("💌 Partner request aayi hai. 'Meri Cycle' > 'Partner' me dekho.")
         else:
-            st.markdown("**💬 Aaj ka sawal**")
-            st.write(fill(day_pick(QUESTIONS)))
+            _al = next((l for l in load_links() if l["boy"] == ss.user and l["status"] == "accepted"), None)
+            _gd = _read_json(user_file(_al["girl"]), None) if _al else None
+            if _gd and _gd.get("cycle_starts"):
+                _s, _a = cycle_data_from(_gd.get("cycle_starts"), _gd.get("cycle_len", 28))
+                _p = current_phase(_s, _a, int(_gd.get("period_len", 5)))
+                st.markdown(f"**💞 {html.escape(disp_name(_al['girl']))} ki cycle**")
+                if _p:
+                    st.markdown(CYC[_p[0]]["label"])
+                    st.caption("Kya karna hai ye 'Partner Care' tab me dekho.")
+            else:
+                st.markdown("**💬 Aaj ka sawal**")
+                st.write(fill(day_pick(QUESTIONS)))
     st.write("")
     with st.container(border=True):
         st.markdown("**💡 Aaj ka love tip**")
@@ -2417,6 +2740,7 @@ if cur == "admin" and is_admin():
             if st.button("🗑️ Account delete karo", disabled=not sure):
                 all_users.pop(pick_u, None)
                 save_users(all_users)
+                save_links([l for l in load_links() if pick_u not in (l["boy"], l["girl"])])
                 try:
                     user_file(pick_u).unlink(missing_ok=True)
                 except OSError:
