@@ -36,7 +36,7 @@ def today():
 # ----------------------------------------------------------------------------
 # Style
 # ----------------------------------------------------------------------------
-st.markdown(
+BASE_CSS = (
     """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
@@ -154,8 +154,7 @@ table.cal td.t {outline: 2px solid #ff5f8f; outline-offset: 1px; font-weight: 70
   .login-hero h1 {font-size: 1.8rem;}
 }
 </style>
-""",
-    unsafe_allow_html=True,
+"""
 )
 
 # ----------------------------------------------------------------------------
@@ -334,7 +333,7 @@ def check_pw(pw, rec):
     return hmac.compare_digest(dk.hex(), rec["hash"])
 
 
-def signup(username, pw, pw2, name=""):
+def signup(username, pw, pw2, name="", theme=None):
     u = username.strip().lower()
     if not USER_RE.match(u):
         return False, "Username 3-20 akshar ka ho: sirf a-z, 0-9 aur _ (underscore)."
@@ -346,6 +345,8 @@ def signup(username, pw, pw2, name=""):
     if u in users:
         return False, "Ye username pehle se hai, doosra chuno."
     users[u] = {**hash_pw(pw), "name": name.strip(), "created": today().isoformat(), "fails": 0, "locked_until": 0}
+    if theme:
+        users[u]["theme"] = theme
     save_users(users)
     return True, u
 
@@ -442,6 +443,95 @@ def ensure_admin():
 
 def is_admin():
     return ss.get("user") == ADMIN_USER
+
+
+# ----------------------------------------------------------------------------
+# Theme / colour (admin har account ke liye chunta hai)
+# ----------------------------------------------------------------------------
+THEMES = {
+    "Pink Love": {"c1": "#ff5f8f", "c2": "#b388eb", "bg": "#fff7fb", "ink": "#3b1d33"},
+    "Ocean": {"c1": "#1e88e5", "c2": "#26c6da", "bg": "#f2f9ff", "ink": "#12304a"},
+    "Forest": {"c1": "#2e9e5b", "c2": "#8bc34a", "bg": "#f3fbf5", "ink": "#173a26"},
+    "Sunset": {"c1": "#f4511e", "c2": "#ffa000", "bg": "#fff8f1", "ink": "#42220f"},
+    "Lavender": {"c1": "#7e57c2", "c2": "#ba68c8", "bg": "#f8f3ff", "ink": "#2c1a4a"},
+    "Rose Gold": {"c1": "#c2185b", "c2": "#ff8a65", "bg": "#fff5f5", "ink": "#451327"},
+}
+DEFAULT_THEME = {"name": "Pink Love", **THEMES["Pink Love"]}
+HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def clean_theme(t):
+    """Kharab / adhoori theme ho to default colour se bhar do."""
+    t = t if isinstance(t, dict) else {}
+    out = {"name": str(t.get("name", "Custom"))[:20]}
+    for k in ("c1", "c2", "bg", "ink"):
+        v = t.get(k)
+        out[k] = v.lower() if isinstance(v, str) and HEX_RE.match(v) else DEFAULT_THEME[k]
+    return out
+
+
+def _rgb(h):
+    return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def _mix(a, b, t):
+    return "#%02x%02x%02x" % tuple(round(x * (1 - t) + y * t) for x, y in zip(_rgb(a), _rgb(b)))
+
+
+def theme_css(t):
+    """BASE_CSS ke pink/violet ko is theme ke colour se badal do."""
+    t = clean_theme(t)
+    c1, c2 = t["c1"], t["c2"]
+    r, g, b = _rgb(c1)
+    css = BASE_CSS
+    for old, new in (
+        ("#ff5f8f", "@@C1@@"), ("#b388eb", "@@C2@@"), ("255,95,143", "@@RGB@@"), ("#fff7fb", "@@BG@@"),
+        ("#3b1d33", "@@INK@@"), ("#4a2040", "@@INK@@"), ("#ff8fb1", "@@C1L@@"),
+        ("#fff0f6", "@@S1@@"), ("#f4eaff", "@@S2@@"), ("#fff0f5", "@@S1@@"), ("#f3e8ff", "@@S2@@"),
+    ):
+        css = css.replace(old, new)
+    for tok, val in (
+        ("@@C1@@", c1), ("@@C2@@", c2), ("@@RGB@@", f"{r},{g},{b}"), ("@@BG@@", t["bg"]), ("@@INK@@", t["ink"]),
+        ("@@C1L@@", _mix(c1, "#ffffff", .35)), ("@@S1@@", _mix(c1, "#ffffff", .92)), ("@@S2@@", _mix(c2, "#ffffff", .90)),
+    ):
+        css = css.replace(tok, val)
+    return css
+
+
+def inject_theme():
+    rec = load_users().get(ss.get("user") or "", {})
+    st.markdown(theme_css(rec.get("theme")), unsafe_allow_html=True)
+
+
+def theme_editor(prefix, current=None):
+    """Admin ke liye: theme chuno ya apne colour banao. Chuni hui theme (dict) lauta deta hai."""
+    cur = clean_theme(current)
+    names = list(THEMES) + ["Custom"]
+    idx = names.index(cur["name"]) if cur["name"] in names else len(names) - 1
+    pick = st.selectbox("🎨 Theme", names, index=idx, key=f"{prefix}_preset")
+    if pick == "Custom":
+        base = cur
+        c = st.columns(4)
+        t = {
+            "name": "Custom",
+            "c1": c[0].color_picker("Mukhya colour", base["c1"], key=f"{prefix}_c1"),
+            "c2": c[1].color_picker("Doosra colour", base["c2"], key=f"{prefix}_c2"),
+            "bg": c[2].color_picker("Background", base["bg"], key=f"{prefix}_bg"),
+            "ink": c[3].color_picker("Likhai (text)", base["ink"], key=f"{prefix}_ink"),
+        }
+        st.caption("Tip: mukhya aur doosra colour thoda gehra rakho, taaki button par safed likhai saaf dikhe.")
+    else:
+        t = {"name": pick, **THEMES[pick]}
+    t = clean_theme(t)
+    st.markdown(
+        f'<div style="border-radius:14px;padding:14px 16px;background:{t["bg"]};border:1px solid {t["c1"]}55;">'
+        f'<div style="height:10px;border-radius:6px;background:linear-gradient(90deg,{t["c1"]},{t["c2"]});margin-bottom:10px"></div>'
+        f'<span style="color:{t["ink"]};font-weight:600">Preview: aisa dikhega</span> '
+        f'<span style="display:inline-block;margin-left:8px;padding:4px 14px;border-radius:999px;color:#fff;'
+        f'background:linear-gradient(90deg,{t["c1"]},{t["c2"]});font-size:.85rem">Button</span></div>',
+        unsafe_allow_html=True,
+    )
+    return t
 
 
 # Login ka animation: ladka-ladki khud daudkar aate hain, gale milte hain, kiss karte hain (images base64 me)
@@ -542,11 +632,16 @@ def render_login():
         with st.container(border=True):
             st.markdown("#### 🔐 Login")
             with st.form("login_form"):
-                u = st.text_input("Username", placeholder="jaise: rahul_01")
+                _all = load_users()
+                _names = sorted(_all, key=lambda k: (k != ADMIN_USER, k))
+                u = st.selectbox(
+                    "Username (list se chuno)", _names,
+                    format_func=lambda k: f"{_all[k].get('name') or k}  (@{k})" if _all[k].get("name") else f"@{k}",
+                )
                 p = st.text_input("Password", type="password")
                 go = st.form_submit_button("Login", type="primary", width="stretch")
             if go:
-                if not u.strip() or not p:
+                if not u or not p:
                     st.warning("Username aur password dono bharo.")
                 else:
                     ok, res = login(u, p)
@@ -559,6 +654,8 @@ def render_login():
             "Password seedha save nahi hota, sirf uska hash."
         )
 
+
+inject_theme()
 
 if not ss.get("user"):
     render_login()
@@ -2057,8 +2154,11 @@ if cur == "talk":
 # ----------------------------------------------------------------------------
 if cur == "admin" and is_admin():
     st.subheader("🛡️ Admin panel")
-    t_new, t_all = st.tabs(["➕ Naya account banao", "👥 Saare accounts"])
+    t_new, t_all, t_theme = st.tabs(["➕ Naya account banao", "👥 Saare accounts", "🎨 Theme / Colour"])
     with t_new:
+        st.markdown("**🎨 Is account ki theme aur colour chuno**")
+        new_theme = theme_editor("nt")
+        st.markdown("---")
         with st.form("admin_new", clear_on_submit=True):
             a_nm = st.text_input("Naam (optional)", placeholder="Rahul")
             a_u = st.text_input("Username", placeholder="a-z, 0-9, _ (3 se 20)")
@@ -2066,15 +2166,15 @@ if cur == "admin" and is_admin():
             a_p2 = st.text_input("Password dobara", type="password")
             a_go = st.form_submit_button("Account banao", type="primary", width="stretch")
         if a_go:
-            ok_a, res_a = signup(a_u, a_p1, a_p2, a_nm)
+            ok_a, res_a = signup(a_u, a_p1, a_p2, a_nm, new_theme)
             if ok_a:
-                st.success(f"Account ban gaya: @{res_a}. Ye username aur password us vyakti ko de do.")
+                st.success(f"Account ban gaya: @{res_a}. Ye login ki list me judd gaya hai. Username aur password us vyakti ko de do.")
             else:
                 st.error(res_a)
     with t_all:
         all_users = load_users()
         st.dataframe(
-            pd.DataFrame([{"Username": k, "Naam": v.get("name", ""), "Banaya": v.get("created", "")} for k, v in all_users.items()]),
+            pd.DataFrame([{"Username": k, "Naam": v.get("name", ""), "Theme": clean_theme(v.get("theme"))["name"], "Banaya": v.get("created", "")} for k, v in all_users.items()]),
             width="stretch", hide_index=True,
         )
         others = [k for k in all_users if k != ADMIN_USER]
@@ -2093,7 +2193,10 @@ if cur == "admin" and is_admin():
                     all_users[pick_u].update({"fails": 0, "locked_until": 0})
                     save_users(all_users)
                     st.success(f"@{pick_u} ka password badal gaya.")
-            sure = st.checkbox(f"Pakka @{pick_u} ka account aur uska saara data delete karna hai?")
+            sure = st.selectbox(
+                f"@{pick_u} ka account aur uska saara data delete karna hai?",
+                ["Not Confirmation", "Confirmation"], key=f"del_ok_{pick_u}",
+            ) == "Confirmation"
             if st.button("🗑️ Account delete karo", disabled=not sure):
                 all_users.pop(pick_u, None)
                 save_users(all_users)
@@ -2103,6 +2206,20 @@ if cur == "admin" and is_admin():
                     pass
                 st.success(f"@{pick_u} delete ho gaya.")
                 st.rerun()
+
+    with t_theme:
+        th_users = load_users()
+        th_pick = st.selectbox(
+            "Kis account ki theme badalni hai?", sorted(th_users, key=lambda k: (k != ADMIN_USER, k)),
+            format_func=lambda k: f"{th_users[k].get('name') or k}  (@{k})", key="th_pick",
+        )
+        th_new = theme_editor(f"th_{th_pick}", th_users[th_pick].get("theme"))
+        if st.button("💾 Theme save karo", type="primary", key=f"th_save_{th_pick}"):
+            th_users[th_pick]["theme"] = th_new
+            save_users(th_users)
+            if th_pick == ss.user:
+                st.rerun()
+            st.success(f"@{th_pick} ki theme '{th_new['name']}' save ho gayi. Agli baar login par ye lagegi.")
 
 # Auto-save (sabse ant me)
 autosave()
