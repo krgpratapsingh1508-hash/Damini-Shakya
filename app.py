@@ -153,6 +153,21 @@ table.cal td.t {outline: 2px solid #ff5f8f; outline-offset: 1px; font-weight: 70
   .timer {font-size: 3rem;}
   .login-hero h1 {font-size: 1.8rem;}
 }
+
+/* ---- Cycle page ---- */
+.cyc-hero {display:flex; gap:1.4rem; align-items:center; padding:1.1rem 1.4rem; border-radius:24px; margin-bottom:1rem;
+           background: linear-gradient(135deg, #ff5f8f22, #b388eb33); border:1px solid var(--line);}
+.cyc-ring {flex:0 0 170px; width:170px; height:170px;}
+.cyc-txt {flex:1;}
+.cyc-desc {margin:.6rem 0 .3rem; font-size:1.02rem;}
+.cyc-next {margin:0; opacity:.85;}
+.cyc-card {border-radius:18px; padding:.8rem 1rem; background:#fff; border:1px solid var(--line); height:100%; min-height:170px;}
+.cyc-card h5 {margin:0 0 .4rem; font-size:1rem;}
+.cyc-card ul {margin:0; padding-left:1.1rem; font-size:.9rem;}
+.cyc-card li {margin-bottom:.3rem;}
+table.cal td.lg {position:relative;}
+table.cal td.lg::after {content:""; position:absolute; bottom:2px; left:50%; width:4px; height:4px; margin-left:-2px; border-radius:50%; background:currentColor; opacity:.7;}
+@media (max-width: 640px) {.cyc-hero {flex-direction:column; text-align:center;} .cyc-ring {flex-basis:auto;}}
 </style>
 """
 )
@@ -224,6 +239,8 @@ DEFAULTS = {
     "cycle_starts": [],
     "cycle_len": 28,
     "period_len": 5,
+    "cyc_log": {},
+    "cyc_kit": [],
     "imp_dates": [],
     "timer_mode": "Focus",
     "timer_running": False,
@@ -265,6 +282,8 @@ def snapshot():
         "cycle_starts": ss.cycle_starts,
         "cycle_len": ss.cycle_len,
         "period_len": ss.period_len,
+        "cyc_log": ss.cyc_log,
+        "cyc_kit": ss.cyc_kit,
         "imp_dates": ss.imp_dates,
     }
 
@@ -272,7 +291,7 @@ def snapshot():
 def restore(data):
     ss.todos_base = from_records(data.get("todos"), empty_todos(), ["Due"])
     ss.exp_base = from_records(data.get("expenses"), empty_expenses(), ["Date"])
-    for k in ["habits", "habit_log", "notes", "budget", "my_name", "partner_name", "my_gender", "partner_gender", "cycle_starts", "cycle_len", "period_len", "imp_dates"]:
+    for k in ["habits", "habit_log", "notes", "budget", "my_name", "partner_name", "my_gender", "partner_gender", "cycle_starts", "cycle_len", "period_len", "cyc_log", "cyc_kit", "imp_dates"]:
         if k in data:
             ss[k] = data[k]
     ss.since = date.fromisoformat(data["since"]) if data.get("since") else None
@@ -333,7 +352,7 @@ def check_pw(pw, rec):
     return hmac.compare_digest(dk.hex(), rec["hash"])
 
 
-def signup(username, pw, pw2, name="", theme=None):
+def signup(username, pw, pw2, name="", theme=None, gender=None):
     u = username.strip().lower()
     if not USER_RE.match(u):
         return False, "Username 3-20 akshar ka ho: sirf a-z, 0-9 aur _ (underscore)."
@@ -347,6 +366,8 @@ def signup(username, pw, pw2, name="", theme=None):
     users[u] = {**hash_pw(pw), "name": name.strip(), "created": today().isoformat(), "fails": 0, "locked_until": 0}
     if theme:
         users[u]["theme"] = theme
+    if gender in ("Ladka", "Ladki"):
+        users[u]["gender"] = gender
     save_users(users)
     return True, u
 
@@ -400,6 +421,9 @@ def start_session(username):
         restore(data)
     elif not ss.my_name.strip():
         ss.my_name = load_users().get(username, {}).get("name", "")
+    g = load_users().get(username, {}).get("gender")
+    if g in ("Ladka", "Ladki"):
+        ss.my_gender = g
     ss._saved_hash = None
     st.rerun()
 
@@ -443,6 +467,18 @@ def ensure_admin():
 
 def is_admin():
     return ss.get("user") == ADMIN_USER
+
+
+def account_gender():
+    """Admin ne account banate waqt jo gender set kiya (Ladka / Ladki), warna None."""
+    g = load_users().get(ss.get("user") or "", {}).get("gender")
+    return g if g in ("Ladka", "Ladki") else None
+
+
+def is_girl():
+    """Cycle page sirf girl account ko. Admin ne gender set kiya ho to wahi, warna Settings wala."""
+    g = account_gender()
+    return (g or ss.get("my_gender")) == "Ladki"
 
 
 # ----------------------------------------------------------------------------
@@ -675,7 +711,12 @@ with st.sidebar:
 
     with st.expander("⚙️ Settings", expanded=not ss.my_name.strip()):
         ss.my_name = st.text_input("Tumhara naam", value=ss.my_name)
-        ss.my_gender = st.radio("Main hoon", ["Ladka", "Ladki"], index=0 if ss.my_gender == "Ladka" else 1, horizontal=True)
+        _ag = account_gender()
+        if _ag:
+            ss.my_gender = _ag
+        ss.my_gender = st.radio("Main hoon", ["Ladka", "Ladki"], index=0 if ss.my_gender == "Ladka" else 1, horizontal=True, disabled=bool(_ag))
+        if _ag:
+            st.caption("Ye admin ne set kiya hai.")
         ss.partner_name = st.text_input("Partner ka naam / nickname", value=ss.partner_name, placeholder="Jaan, Babu, Priya...")
         ss.partner_gender = st.radio("Partner hai", ["Ladki", "Ladka"], index=0 if ss.partner_gender == "Ladki" else 1, horizontal=True)
         ss.since = st.date_input("Kab se saath ho?", value=ss.since or today(), max_value=today())
@@ -729,18 +770,22 @@ st.markdown(
 # ----------------------------------------------------------------------------
 PAGES = {
     "🏠 Home": "home", "✅ To-Do": "todo", "💰 Kharcha": "exp", "🔥 Habits": "habit", "⏱️ Focus": "focus",
-    "🖋️ Hindi Steno": "steno", "📅 Khaas Dates": "dates", "🌸 Cycle": "cycle", "📝 Notes": "notes",
+    "🖋️ Hindi Steno": "steno", "📅 Khaas Dates": "dates", "🌸 Meri Cycle": "cycle", "📝 Notes": "notes",
     "💌 Romantic": "love", "🗣️ Baat-Cheet": "talk",
 }
+if not is_girl():
+    PAGES.pop("🌸 Meri Cycle", None)
 if is_admin():
     PAGES["🛡️ Admin"] = "admin"
 ss.setdefault("page", "🏠 Home")
+if ss.page not in PAGES:
+    ss.page = "🏠 Home"
 if hasattr(st, "pills"):
     _pick = st.pills("Menu", list(PAGES), selection_mode="single", default=list(PAGES)[0], key="nav", label_visibility="collapsed")
 else:  # purana Streamlit
     _pick = st.radio("Menu", list(PAGES), index=list(PAGES).index(ss.page), horizontal=True, key="nav_r", label_visibility="collapsed")
 ss.page = _pick or ss.page
-cur = PAGES[ss.page]
+cur = PAGES.get(ss.page, "home")
 if ss.get("_last_page") not in (None, cur):  # page badalte hi table ke badlav pakke karo
     commit_tables()
     ss.editor_ver += 1
@@ -1139,75 +1184,119 @@ def wa_button(text, label="📲 WhatsApp par bhejo"):
 # ----------------------------------------------------------------------------
 # Cycle helpers
 # ----------------------------------------------------------------------------
-PHASES = {
+CYC = {
     "period": {
-        "label": "🩸 Period ke din",
-        "desc": "Body ko aaram aur pyaar chahiye.",
-        "tips": [
-            "Garam paani ki bottle ya garam chai/doodh 🫖",
-            "Uski favourite chocolate ya comfort food 🍫",
-            "Ghar ke kaam me madad, ya bas bol do 'aaj tum aaram karo' 🛋️",
-            "Taane nahi, sirf saath aur patience 🤍",
-            "Dard bahut zyada ho to doctor se milne ko pyaar se kaho",
-        ],
-        "msgs": [
-            "{n}, aaj tabiyat kaisi hai? Tu bas aaram kar, baaki sab main sambhal {lunga|lungi}. Kuch chahiye to bol dena 🫶",
-            "Aaj tera din slow rakhna, {n}. Garam chai, comfy blanket aur mera saath. Dard ho to bata dena, main hoon na 🤗",
-            "{n}, tu jitna [sambhalta|sambhalti] hai usse zyada kisi ko nahi pata. Aaj bas khud ka khayal rakh, main yahin hoon 💖",
-        ],
+        "label": "🩸 Period ke din", "color": "#e8486f",
+        "desc": "Body ko aaram, garmahat aur pyaar chahiye. Aaj khud par narm raho.",
+        "food": ["Garam adrak ya ajwain wali chai 🫖", "Iron wale khaane: palak, chukandar, gud, chana 🥬", "Kela ya dark chocolate, mood aur cramps me aaram 🍫", "Khoob paani, namkeen aur junk kam 💧"],
+        "move": ["Halki walk ya stretching 🚶‍♀️", "Child's pose aur cat-cow yoga 🧘‍♀️", "Dard zyada ho to poora aaram bhi bilkul theek hai 🛋️"],
+        "care": ["Pet ya kamar par garam paani ki bottle 🔥", "Extra pad/cup aur comfy kapde saath rakho 👜", "8 ghante ki neend, der raat tak jagna nahi 😴"],
+        "thought": ["Aaj sirf zaroori kaam. Baaki sab kal bhi ho jayega 🤍", "Meri body mahine bhar kitna kuch karti hai, aaj use aaram milna chahiye 🌸", "Dard me bhi main kaafi strong hoon 💪"],
+        "partner": ["{p}, aaj mera period ka din hai aur main thodi thaki hui hoon. Mujhe bas aaram aur ek garam chai chahiye 🫖💖", "{p}, aaj mood thoda off ho sakta hai. Tumse nahi, body se. Bas thoda sa pyaar chahiye 🤗"],
     },
     "follicular": {
-        "label": "🌱 Fresh energy ke din",
-        "desc": "Aam taur par energy aur mood achha rehta hai.",
-        "tips": ["Date ya outing plan karne ka achha time 🎬", "Saath me walk ya workout 🚶", "Nayi cheezein try karo 🍜"],
-        "msgs": [
-            "{n}, aaj kaafi fresh feel ho raha hai na? Chalo is weekend kahin ghoomne chalte hain 🌿",
-            "Tere saath ka har din achha hota hai, par aaj to energy bhi full hai! Kya plan hai? 😄",
-        ],
+        "label": "🌱 Fresh energy ke din", "color": "#6cc08b",
+        "desc": "Energy aur mood upar jaate hain. Kuch naya shuru karne ka achha time.",
+        "food": ["Taaza fruits aur salad 🥗", "Protein: dal, paneer, ande 🍳", "Sprouts aur nuts 🥜"],
+        "move": ["Cardio, dance ya jog 💃", "Nayi workout ya class try karo 🏋️‍♀️"],
+        "care": ["Naye plan banao: meetings, outing, shopping 🎯", "Hair care ya face pack ka achha time ✨"],
+        "thought": ["Aaj main kuch bhi try kar sakti hoon 🌱", "Mera mood aur energy meri taraf hain 🌞"],
+        "partner": ["{p}, aaj bahut energy hai! Weekend par kahin ghoomne chalein? 🌿"],
     },
     "ovulation": {
-        "label": "🌿 Mid-cycle (andaza)",
-        "desc": "Cycle ka beech ka hissa, aam taur par mood achha hota hai.",
-        "tips": ["Quality time ke liye achha waqt 💞", "Compliment aur chhoti si date 🌹"],
-        "msgs": [
-            "{n}, aaj tu aur bhi khush dikh [raha|rahi] hai. Chalo aaj thodi si date ho jaye? 🌹",
-            "Tere saath ek chhota sa plan banana hai, coffee ya long drive? ☕🚗",
-        ],
+        "label": "🌿 Mid-cycle (andaza)", "color": "#3fae83",
+        "desc": "Mood aur confidence aam taur par high rehta hai.",
+        "food": ["Fiber: phal aur hari sabziyan 🥦", "Khoob paani 💧", "Oily aur processed khana kam"],
+        "move": ["Strength training ya HIIT, energy achhi hoti hai 💪", "Dance ya zumba 💃"],
+        "care": ["Dress up, selfie aur date night ka mood 💄", "Dost-saheliyon se milo 👯‍♀️"],
+        "thought": ["Main aaj apne best mood me hoon 🌹", "Jo chahti hoon wo bol sakti hoon 💬"],
+        "partner": ["{p}, aaj bilkul mood me hoon. Chalo date par chalte hain? 🌹"],
     },
     "luteal": {
-        "label": "🍂 Slow-down ke din",
-        "desc": "Energy thodi kam ho sakti hai.",
-        "tips": ["Halka kaam, zyada aaram 😴", "Healthy snacks aur paani 💧", "Ghar par movie night 🍿"],
-        "msgs": [
-            "{n}, aaj ghar par chill karte hain? Movie, snacks aur tu. Bas itna kaafi hai 🍿",
-            "Kaam ka stress mat le, thoda aaram kar. Main aaj tere liye kuch special {banata|banati} hoon 🍲",
-        ],
+        "label": "🍂 Slow-down ke din", "color": "#f0b73e",
+        "desc": "Energy thodi kam ho sakti hai aur cravings badh sakti hain. Speed dheemi rakho.",
+        "food": ["Complex carbs: oats, brown rice, shakarkandi 🍠", "Magnesium: kela, badaam, kaddu ke beej 🍌", "Chai/coffee thodi kam ☕"],
+        "move": ["Yoga, pilates ya halki walk 🧘‍♀️", "Heavy workout ki jagah stretching"],
+        "care": ["To-do list chhoti rakho 📝", "Skin par moisturiser aur sunscreen 🧴", "Ghar par cozy shaam 🕯️"],
+        "thought": ["Dheemi chalna bhi aage badhna hai 🍂", "Aaj mujhe khud se kuch sabit nahi karna 🤍"],
+        "partner": ["{p}, aaj ghar par chill karna hai. Movie, snacks aur tum? 🍿"],
     },
     "pms": {
-        "label": "🌙 PMS ke din (period se pehle)",
-        "desc": "Mood swings, thakaan ya chidchidapan ho sakta hai, ye normal hai.",
-        "tips": [
-            "Bahas me mat ulajho, pehle suno 👂",
-            "Pasandida khana ya mithai 🍰",
-            "Zyada soft bano, 'main hoon na' bolo 🤍",
-            "Mood ko personally mat lo",
-        ],
-        "msgs": [
-            "{n}, agar aaj mood upar-neeche ho to bhi koi baat nahi. Main sun{ta|ti} hoon, bina judge kiye 🤍",
-            "Aaj tere liye kuch meetha {laaunga|laungi}? Bas bol de, {n} 🍫",
-            "{n}, jo bhi feel ho raha hai wo valid hai. Main tere saath hoon, hamesha 💞",
-        ],
+        "label": "🌙 PMS ke din", "color": "#a58be8",
+        "desc": "Mood swings, thakaan, bloating ya cravings ho sakte hain. Ye bilkul normal hai.",
+        "food": ["Namak kam, paani zyada, bloating me raahat 💧", "Meetha ho to dark chocolate ya fruit 🍫", "Calcium: doodh, dahi, paneer 🥛", "Caffeine kam ☕"],
+        "move": ["Yoga, deep breathing, halki walk 🌬️", "Screen time kam, stretching zyada"],
+        "care": ["Jaldi so jao 😴", "Jo feel ho raha hai journal me likh do 📓", "Khud se narm raho, mood ka kasoor tumhara nahi 🤍"],
+        "thought": ["Ye feelings hormones ki wajah se hain, main kamzor nahi hoon 🤍", "Ye phase guzar jayega, tab tak khud ka khayal 🌙"],
+        "partner": ["{p}, agar aaj main chidchidi lagu to ye PMS hai, tumse nahi. Thoda sabr aur kuch meetha chahiye 🍫🤍"],
     },
     "late": {
-        "label": "⏳ Period abhi nahi aaya",
-        "desc": "Cycle kabhi kabhi aage-peeche ho jata hai, stress ya routine ki wajah se bhi.",
-        "tips": ["Pressure ya andaze mat lagao, pyaar se pucho 🤍", "Stress kam karne me madad karo", "Zarurat ho to doctor ki salah lo"],
-        "msgs": [
-            "{n}, koi tension mat lena, cycle kabhi kabhi upar-neeche hota hai. Main hoon na saath 🫶",
-            "Aaj thoda relax karte hain, {n}. Chai pe baat karein? ☕",
-        ],
+        "label": "⏳ Period abhi nahi aaya", "color": "#8a94a6",
+        "desc": "Cycle kabhi kabhi aage-peeche ho jata hai: stress, neend ya travel ki wajah se bhi.",
+        "food": ["Balanced khana aur khoob paani 💧", "Stress kam karne wali cheezein: halki chai, phal"],
+        "move": ["Halka yoga aur deep breathing 🧘‍♀️"],
+        "care": ["Neend poori lo aur tension kam karo 🫶", "Hafte bhar se zyada late ho ya pregnancy ka andaza ho to test ya doctor se salah lo 🩺"],
+        "thought": ["Cycle ka thoda upar-neeche hona aam baat hai 🤍"],
+        "partner": ["{p}, cycle thoda late hai, tension mat lena. Bas thoda saath chahiye 🫶"],
     },
 }
+CYC_MOODS = ["😄 Khush", "🥰 Pyaar bhara", "😌 Shaant", "😐 Theek", "😴 Thaki hui", "😢 Udaas", "😤 Chidchidi"]
+CYC_MOOD_SCORE = {"😄 Khush": 5, "🥰 Pyaar bhara": 5, "😌 Shaant": 4, "😐 Theek": 3, "😴 Thaki hui": 2, "😢 Udaas": 2, "😤 Chidchidi": 1}
+CYC_SYMPTOMS = ["Cramps", "Sir dard", "Bloating", "Kamar dard", "Pimples", "Cravings", "Thakaan", "Mood swings", "Nausea", "Neend kam"]
+CYC_FLOWS = ["Koi nahi", "Halka", "Medium", "Heavy"]
+CYC_KIT = ["Pads / tampon / cup", "Garam paani ki bottle", "Pain relief (doctor ki salah se)", "Extra underwear", "Wet wipes", "Chocolate / snacks", "Comfy kapde", "Paani ki bottle"]
+
+
+def cyc_ring_svg(day, avg, plen):
+    """Cycle ka ring: har phase ka apna rang, aaj ka din marker se."""
+    r = 54
+    C = 2 * math.pi * r
+    ovd = avg - 14
+    bounds = [
+        (0, plen, CYC["period"]["color"]), (plen, max(plen, ovd - 2), CYC["follicular"]["color"]),
+        (max(plen, ovd - 2), max(plen, ovd + 2), CYC["ovulation"]["color"]),
+        (max(plen, ovd + 2), max(plen, avg - 5), CYC["luteal"]["color"]), (max(plen, avg - 5), avg, CYC["pms"]["color"]),
+    ]
+    arcs = ""
+    for s, e, col in bounds:
+        ln = (e - s) / avg * C
+        if ln <= 0:
+            continue
+        arcs += (f'<circle cx="70" cy="70" r="{r}" fill="none" stroke="{col}" stroke-width="12" stroke-linecap="butt" '
+                 f'stroke-dasharray="{max(ln - 1.5, .1):.2f} {C - ln + 1.5:.2f}" stroke-dashoffset="{-(s / avg * C):.2f}" transform="rotate(-90 70 70)"/>')
+    late = day > avg
+    frac = 0.0 if late else (day - 0.5) / avg
+    ang = frac * 2 * math.pi - math.pi / 2
+    mx, my = 70 + r * math.cos(ang), 70 + r * math.sin(ang)
+    big, small = (f"+{day - avg}", "din late") if late else (f"{day}", f"/ {avg} din")
+    return (
+        '<svg class="cyc-ring" viewBox="0 0 140 140" xmlns="http://www.w3.org/2000/svg">'
+        f'<circle cx="70" cy="70" r="{r}" fill="none" stroke="#00000010" stroke-width="12"/>{arcs}'
+        f'<circle cx="{mx:.1f}" cy="{my:.1f}" r="8.5" fill="#fff" stroke="#3b1d33" stroke-width="3"/>'
+        f'<text x="70" y="68" text-anchor="middle" font-size="26" font-weight="700" fill="#3b1d33">{big}</text>'
+        f'<text x="70" y="86" text-anchor="middle" font-size="10" fill="#3b1d33" opacity=".7">{small}</text></svg>'
+    )
+
+
+def cyc_pills(label, options, default, key, multi=False):
+    """Pills (naye Streamlit) ya multiselect/selectbox (purane)."""
+    if hasattr(st, "pills"):
+        if multi:
+            return st.pills(label, options, selection_mode="multi", default=[x for x in (default or []) if x in options], key=key)
+        return st.pills(label, options, selection_mode="single", default=default if default in options else None, key=key)
+    if multi:
+        return st.multiselect(label, options, default=[x for x in (default or []) if x in options], key=key)
+    return st.selectbox(label, options, index=options.index(default) if default in options else 0, key=key)
+
+
+def cyc_streak():
+    n, d = 0, today()
+    if d.isoformat() not in ss.cyc_log:
+        d -= timedelta(days=1)
+    while d.isoformat() in ss.cyc_log:
+        n += 1
+        d -= timedelta(days=1)
+    return n
 
 
 def cycle_data():
@@ -1263,7 +1352,7 @@ def next_period(starts, avg):
     return nxt
 
 
-def month_html(y, m, sets):
+def month_html(y, m, sets, logged=()):
     period, pred, pms, ov = sets
     head = "<tr>" + "".join(f"<th>{d}</th>" for d in ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]) + "</tr>"
     rows = [head]
@@ -1277,6 +1366,8 @@ def month_html(y, m, sets):
             cls = "p" if dt in period else "pp" if dt in pred else "pms" if dt in pms else "ov" if dt in ov else ""
             if dt == today():
                 cls += " t"
+            if dt.isoformat() in logged:
+                cls += " lg"
             tds.append(f'<td class="{cls}">{day}</td>')
         rows.append("<tr>" + "".join(tds) + "</tr>")
     return f"<b>{calendar.month_name[m]} {y}</b><table class='cal'>{''.join(rows)}</table>"
@@ -1397,78 +1488,188 @@ if cur == "dates":
 # Tab: Cycle
 # ----------------------------------------------------------------------------
 if cur == "cycle":
-    st.subheader("🌸 Partner ka cycle tracker")
-    st.caption(
-        "Ye partner ki permission se hi use karo. Data sirf is session me rehta hai, "
-        "aur backup file sirf tumhare paas. Ye sirf ek andaza hai, medical advice nahi."
-    )
+    st.subheader("🌸 Meri Cycle")
+    st.caption("🔒 Ye page sirf tumhare account me hai. Ye ek andaza hai, medical advice nahi.")
     starts, avg = cycle_data()
     plen = int(ss.period_len)
+    ph = current_phase(starts, avg, plen)
+    t_today, t_log, t_cal, t_ins, t_care = st.tabs(["🏠 Aaj", "📝 Check-in", "📆 Calendar", "📊 Insights", "💖 Self-care"])
 
-    with st.expander("⚙️ Cycle settings"):
-        c1, c2 = st.columns(2)
-        ss.cycle_len = c1.number_input("Normal cycle kitne din ka? (jab tak data kam ho)", 21, 45, int(ss.cycle_len))
-        ss.period_len = c2.number_input("Period kitne din chalta hai?", 2, 10, int(ss.period_len))
-
-    with st.form("cycle_form", clear_on_submit=False):
-        c1, c2 = st.columns([4, 1.5], vertical_alignment="bottom")
-        newd = c1.date_input("Period kis din shuru hua?", value=today(), max_value=today())
-        addc = c2.form_submit_button("➕ Save karo", width="stretch", type="primary")
-    if addc:
-        if newd.isoformat() not in ss.cycle_starts:
-            ss.cycle_starts.append(newd.isoformat())
-        st.rerun()
-
-    if not starts:
-        st.info("Pehli period start date save karo, phir prediction aur calendar dikhega. 2-3 cycle ke baad andaza aur sahi hota hai.")
-    else:
-        ph = current_phase(starts, avg, plen)
-        nxt = next_period(starts, avg)
-        c1, c2, c3 = st.columns(3)
-        if nxt >= today():
-            c1.metric("Agla period (andaza)", nxt.strftime("%d %b"), f"{(nxt - today()).days} din baad", delta_color="off")
+    # ---------------- Aaj ----------------
+    with t_today:
+        if not starts or not ph:
+            st.info("Shuru karne ke liye apni pichli period ki pehli date save karo 👇 (2-3 cycle ke baad andaza aur sahi hota hai).")
         else:
-            c1.metric("Agla period (andaza)", nxt.strftime("%d %b"), f"{(today() - nxt).days} din late", delta_color="inverse")
-        c2.metric("Average cycle", f"{avg} din")
-        c3.metric("Pichli start", starts[-1].strftime("%d %b"))
-
-        if ph:
             key, dayn = ph
-            info = PHASES[key]
-            with st.container(border=True):
-                extra = f" • Day {dayn}" if key in ("period", "late") else ""
-                st.markdown(f'<span class="pill">{info["label"]}{extra}</span> {info["desc"]}', unsafe_allow_html=True)
-                st.markdown("**💝 Aaj kaise care karein**")
-                for t in info["tips"]:
-                    st.markdown(f"- {t}")
-                if st.button("💌 Iske liye ek caring message", key="care_msg"):
-                    ss.care_text = fill(random.choice(info["msgs"]))
-                if ss.get("care_text"):
-                    msg_card(ss.care_text)
-                    wa_button(ss.care_text)
+            info = CYC[key]
+            nxt = next_period(starts, avg)
+            dd = (today() - starts[-1]).days + 1
+            if nxt >= today():
+                nxt_txt = f"Agla period andaza: <b>{nxt.strftime('%d %b')}</b> ({(nxt - today()).days} din baad)"
+            else:
+                nxt_txt = f"Period <b>{(today() - nxt).days} din</b> late hai (andaza {nxt.strftime('%d %b')})"
+            st.markdown(
+                f'<div class="cyc-hero">{cyc_ring_svg(dd, avg, plen)}<div class="cyc-txt">'
+                f'<span class="pill">{info["label"]}</span>'
+                f'<p class="cyc-desc">{html.escape(info["desc"])}</p><p class="cyc-next">{nxt_txt}</p></div></div>',
+                unsafe_allow_html=True,
+            )
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Cycle day", f"{dd}")
+            m2.metric("Average cycle", f"{avg} din")
+            m3.metric("Pichli start", starts[-1].strftime("%d %b"))
+            m4.metric("Check-in streak", f"{cyc_streak()} din 🔥")
 
-        st.markdown("**📆 Calendar (agle 3 mahine)**")
-        sets_ = cycle_sets(starts, avg, plen)
-        cols = st.columns(3)
-        for i in range(3):
-            m0 = today().month - 1 + i
-            y, m = today().year + m0 // 12, m0 % 12 + 1
-            cols[i].markdown(month_html(y, m, sets_), unsafe_allow_html=True)
-        st.markdown(
-            '<span class="pill" style="background:#ff5f8f">Period</span>'
-            '<span class="pill" style="background:#ffc2d6;color:#4a2040">Andaza</span>'
-            '<span class="pill" style="background:#e1d3f7;color:#4a2040">PMS</span>'
-            '<span class="pill" style="background:#c9efd8;color:#2c4a3a">Mid-cycle</span>',
-            unsafe_allow_html=True,
-        )
-        with st.expander("🗂️ Pichli dates (galat entry hatao)"):
-            for iso in sorted(ss.cycle_starts, reverse=True)[:12]:
-                c1, c2 = st.columns([8, 1], vertical_alignment="center")
-                c1.write(date.fromisoformat(iso).strftime("%d %B %Y"))
-                if c2.button("🗑️", key=f"cyc_del_{iso}"):
-                    ss.cycle_starts.remove(iso)
-                    st.rerun()
-    st.caption("⚠️ Ye calendar-method ka andaza hai. Ise family planning ya medical faisle ke liye use mat karo. Bahut dard, bahut irregular cycle ho to doctor se milo.")
+            def _card(title, items):
+                return f'<div class="cyc-card"><h5>{title}</h5><ul>' + "".join(f"<li>{html.escape(x)}</li>" for x in items) + "</ul></div>"
+
+            c1, c2, c3 = st.columns(3)
+            c1.markdown(_card("🍽️ Aaj kya khaaun", info["food"]), unsafe_allow_html=True)
+            c2.markdown(_card("🏃‍♀️ Body ke liye", info["move"]), unsafe_allow_html=True)
+            c3.markdown(_card("💆 Self-care", info["care"]), unsafe_allow_html=True)
+            with st.container(border=True):
+                st.markdown("**✨ Aaj ka positive vichaar**")
+                st.write(day_pick(info["thought"]))
+            with st.container(border=True):
+                st.markdown("**💌 Partner ko batao ki aaj kaisa lag raha hai**")
+                if st.button("✨ Message banao", key="cyc_pm"):
+                    ss.cyc_pm_text = random.choice(info["partner"]).replace("{p}", ss.partner_name.strip() or "Jaan")
+                if ss.get("cyc_pm_text"):
+                    msg_card(ss.cyc_pm_text)
+                    wa_button(ss.cyc_pm_text)
+        st.markdown("**🩸 Period shuru hua?**")
+        with st.form("cycle_form", clear_on_submit=False):
+            c1, c2 = st.columns([4, 1.5], vertical_alignment="bottom")
+            newd = c1.date_input("Period kis din shuru hua?", value=today(), max_value=today())
+            addc = c2.form_submit_button("➕ Save karo", width="stretch", type="primary")
+        if addc:
+            if newd.isoformat() not in ss.cycle_starts:
+                ss.cycle_starts.append(newd.isoformat())
+            st.rerun()
+        with st.expander("⚙️ Cycle settings"):
+            c1, c2 = st.columns(2)
+            ss.cycle_len = c1.number_input("Normal cycle kitne din ka? (jab tak data kam ho)", 21, 45, int(ss.cycle_len))
+            ss.period_len = c2.number_input("Period kitne din chalta hai?", 2, 10, int(ss.period_len))
+
+    # ---------------- Daily check-in ----------------
+    with t_log:
+        st.markdown("**Aaj tum kaisi ho?** Roz 1 minute, phir Insights me pattern dikhega.")
+        d_ci = st.date_input("Kis din ka?", value=today(), max_value=today(), key="ci_date")
+        iso = d_ci.isoformat()
+        old = ss.cyc_log.get(iso, {})
+        mood = cyc_pills("Mood", CYC_MOODS, old.get("mood"), f"ci_mood_{iso}")
+        syms = cyc_pills("Symptoms (jo ho rahe hain)", CYC_SYMPTOMS, old.get("symptoms", []), f"ci_sym_{iso}", multi=True)
+        flow = st.select_slider("🩸 Flow", CYC_FLOWS, value=old.get("flow", "Koi nahi"), key=f"ci_flow_{iso}")
+        w1, w2 = st.columns(2)
+        water = w1.slider("💧 Paani (glass)", 0, 12, int(old.get("water", 0)), key=f"ci_water_{iso}")
+        sleep = w2.slider("😴 Neend (ghante)", 0.0, 12.0, float(old.get("sleep", 7.0)), 0.5, key=f"ci_sleep_{iso}")
+        st.progress(min(water / 8, 1.0), text=f"Paani: {water}/8 glass ka target")
+        note = st.text_area("📝 Dil ki baat (optional)", value=old.get("note", ""), height=80, key=f"ci_note_{iso}")
+        b1, b2 = st.columns([3, 1])
+        if b1.button("💾 Check-in save karo", type="primary", width="stretch", key=f"ci_save_{iso}"):
+            ss.cyc_log[iso] = {"mood": mood, "symptoms": list(syms or []), "flow": flow, "water": water, "sleep": sleep, "note": note}
+            st.success("Save ho gaya 🌸")
+        if old and b2.button("🗑️ Hatao", width="stretch", key=f"ci_del_{iso}"):
+            ss.cyc_log.pop(iso, None)
+            st.rerun()
+        if ss.cyc_log:
+            with st.expander("🗂️ Pichle check-in"):
+                for k in sorted(ss.cyc_log, reverse=True)[:10]:
+                    e = ss.cyc_log[k]
+                    s = ", ".join(e.get("symptoms", [])) or "koi symptom nahi"
+                    st.markdown(f"**{date.fromisoformat(k).strftime('%d %b')}** · {e.get('mood') or '—'} · {s} · 💧{e.get('water', 0)} · 😴{e.get('sleep', 0)}h")
+
+    # ---------------- Calendar ----------------
+    with t_cal:
+        if not starts:
+            st.info("Pehle period ki date save karo (Aaj tab me), phir calendar dikhega.")
+        else:
+            sets_ = cycle_sets(starts, avg, plen)
+            cols = st.columns(3)
+            for i, off in enumerate((-1, 0, 1)):
+                m0 = today().month - 1 + off
+                y, m = today().year + m0 // 12, m0 % 12 + 1
+                cols[i].markdown(month_html(y, m, sets_, set(ss.cyc_log)), unsafe_allow_html=True)
+            st.markdown(
+                '<span class="pill" style="background:#e8486f;color:#fff">Period</span>'
+                '<span class="pill" style="background:#ffc2d6;color:#4a2040">Andaza</span>'
+                '<span class="pill" style="background:#e1d3f7;color:#3a2060">PMS</span>'
+                '<span class="pill" style="background:#c9efd8;color:#1f4a35">Mid-cycle</span>'
+                '<span class="pill" style="background:#f4f4f4;color:#555">• check-in hua</span>',
+                unsafe_allow_html=True,
+            )
+            with st.expander("🗂️ Pichli dates (galat entry hatao)"):
+                for iso_ in sorted(ss.cycle_starts, reverse=True)[:12]:
+                    c1, c2 = st.columns([8, 1], vertical_alignment="center")
+                    c1.write(date.fromisoformat(iso_).strftime("%d %B %Y"))
+                    if c2.button("🗑️", key=f"cyc_del_{iso_}"):
+                        ss.cycle_starts.remove(iso_)
+                        st.rerun()
+
+    # ---------------- Insights ----------------
+    with t_ins:
+        if len(starts) >= 2:
+            gaps = [(b - a).days for a, b in zip(starts[:-1], starts[1:])]
+            i1, i2, i3 = st.columns(3)
+            i1.metric("Average cycle", f"{round(sum(gaps) / len(gaps))} din")
+            i2.metric("Sabse chhota", f"{min(gaps)} din")
+            i3.metric("Sabse lamba", f"{max(gaps)} din")
+            if max(gaps) - min(gaps) <= 7:
+                st.success("Tumhari cycle kaafi regular lag rahi hai 🌿")
+            else:
+                st.info("Cycle me thoda farak hai. Stress aur neend iski wajah ho sakte hain. Chinta ho to doctor se baat kar sakti ho 🩺")
+            st.markdown("**Cycle ki lambai (din)**")
+            st.bar_chart(pd.Series(gaps[-12:], index=pd.to_datetime(starts[:-1][-12:])), height=200)
+        else:
+            st.info("Insights ke liye kam se kam 2 period dates chahiye.")
+        logs = {k: v for k, v in ss.cyc_log.items() if k >= (today() - timedelta(days=30)).isoformat()}
+        if logs:
+            sc = {k: CYC_MOOD_SCORE[v["mood"]] for k, v in logs.items() if v.get("mood") in CYC_MOOD_SCORE}
+            if len(sc) >= 2:
+                st.markdown("**😊 Pichle 30 din ka mood** (5 = bahut achha)")
+                st.line_chart(pd.Series(list(sc.values()), index=pd.to_datetime(list(sc.keys()))).sort_index(), height=200)
+            cnt = {}
+            for v in logs.values():
+                for s_ in v.get("symptoms", []):
+                    cnt[s_] = cnt.get(s_, 0) + 1
+            if cnt:
+                st.markdown("**🩺 Sabse zyada symptoms**")
+                for s_, n_ in sorted(cnt.items(), key=lambda x: -x[1])[:5]:
+                    st.progress(n_ / len(logs), text=f"{s_}: {n_} din")
+            ws = [v.get("water", 0) for v in logs.values()]
+            sl = [v.get("sleep", 0) for v in logs.values()]
+            c1, c2 = st.columns(2)
+            c1.metric("Average paani", f"{sum(ws) / len(ws):.1f} glass")
+            c2.metric("Average neend", f"{sum(sl) / len(sl):.1f} ghante")
+        else:
+            st.caption("Check-in karoge to yahan mood, symptoms, paani aur neend ka pattern dikhega.")
+
+    # ---------------- Self-care ----------------
+    with t_care:
+        ss.cyc_kit = st.multiselect("🎒 Period kit: kya-kya ready hai?", CYC_KIT, default=[x for x in ss.cyc_kit if x in CYC_KIT])
+        st.progress(len(ss.cyc_kit) / len(CYC_KIT), text=f"{len(ss.cyc_kit)}/{len(CYC_KIT)} ready")
+        nxt_ = next_period(starts, avg) if starts else None
+        if nxt_ and 0 <= (nxt_ - today()).days <= 3:
+            st.warning("Period 3 din ke andar aa sakta hai. Kit ready rakho 🎒")
+        with st.container(border=True):
+            st.markdown("**🧘‍♀️ Mood booster**")
+            boosts = ["Apni favourite playlist lagao aur 3 gaane gungunao 🎶", "10 minute ki walk, bina phone ke 🌿", "Garam paani se nahao ya haath-pair dho lo 🛁", "Ek achhi cheez likho jo aaj hui 📓", "Apni dost ko call karo 📞", "Face mask lagao aur 15 minute aaram 🧖‍♀️", "Aankhein band karke 10 gehri saansein lo 🌬️"]
+            if st.button("🎲 Kuch achha batao", key="boost"):
+                ss.boost_text = random.choice(boosts)
+            if ss.get("boost_text"):
+                msg_card(ss.boost_text)
+        with st.expander("🩺 Kab doctor ko dikhana chahiye?"):
+            st.markdown(
+                "- Har 1-2 ghante me pad bhar jaye ya bade clots aayein\n"
+                "- Period 7 din se zyada chale\n"
+                "- Itna tez dard ki roz ke kaam ruk jayein\n"
+                "- Cycle lagatar 21 din se kam ya 45 din se zyada ho\n"
+                "- Do periods ke beech me bleeding\n"
+                "- 3 mahine se period na aaye (pregnancy ke alawa)\n"
+                "- Bahut chakkar, bukhar ya kamzori"
+            )
+            st.caption("Ye general jaankari hai, diagnosis nahi.")
+    st.caption("⚠️ Ye calendar-method ka andaza hai. Ise family planning ya medical faisle ke liye use mat karo.")
 
 # ----------------------------------------------------------------------------
 # Hindi Steno helpers: Kruti Dev, Roman, Shorthand chinh
@@ -2025,15 +2226,19 @@ if cur == "home":
         else:
             st.caption("'Khaas Dates' tab me birthday/anniversary jodo.")
     with h2, st.container(border=True):
-        st.markdown("**🌸 Partner care**")
-        st_h, avg_h = cycle_data()
-        ph_h = current_phase(st_h, avg_h, int(ss.period_len))
-        if ph_h:
-            nx = next_period(st_h, avg_h)
-            st.markdown(f"{PHASES[ph_h[0]]['label']}")
-            st.caption(f"Agla period andaza: {nx.strftime('%d %b')}" + (f" ({(nx - today()).days} din baad)" if nx >= today() else " (late)"))
+        if is_girl():
+            st.markdown("**🌸 Meri cycle**")
+            st_h, avg_h = cycle_data()
+            ph_h = current_phase(st_h, avg_h, int(ss.period_len))
+            if ph_h:
+                nx = next_period(st_h, avg_h)
+                st.markdown(f"{CYC[ph_h[0]]['label']}")
+                st.caption(f"Agla period andaza: {nx.strftime('%d %b')}" + (f" ({(nx - today()).days} din baad)" if nx >= today() else " (late)"))
+            else:
+                st.caption("'Meri Cycle' tab me pehli date save karo.")
         else:
-            st.caption("'Cycle' tab me pehli date save karo.")
+            st.markdown("**💬 Aaj ka sawal**")
+            st.write(fill(day_pick(QUESTIONS)))
     st.write("")
     with st.container(border=True):
         st.markdown("**💡 Aaj ka love tip**")
@@ -2161,12 +2366,13 @@ if cur == "admin" and is_admin():
         st.markdown("---")
         with st.form("admin_new", clear_on_submit=True):
             a_nm = st.text_input("Naam (optional)", placeholder="Rahul")
+            a_gd = st.selectbox("Gender (Cycle page sirf Ladki ko dikhega)", ["Ladka", "Ladki", "User khud chunega"])
             a_u = st.text_input("Username", placeholder="a-z, 0-9, _ (3 se 20)")
             a_p1 = st.text_input("Password (6+ akshar)", type="password")
             a_p2 = st.text_input("Password dobara", type="password")
             a_go = st.form_submit_button("Account banao", type="primary", width="stretch")
         if a_go:
-            ok_a, res_a = signup(a_u, a_p1, a_p2, a_nm, new_theme)
+            ok_a, res_a = signup(a_u, a_p1, a_p2, a_nm, new_theme, a_gd)
             if ok_a:
                 st.success(f"Account ban gaya: @{res_a}. Ye login ki list me judd gaya hai. Username aur password us vyakti ko de do.")
             else:
@@ -2174,9 +2380,20 @@ if cur == "admin" and is_admin():
     with t_all:
         all_users = load_users()
         st.dataframe(
-            pd.DataFrame([{"Username": k, "Naam": v.get("name", ""), "Theme": clean_theme(v.get("theme"))["name"], "Banaya": v.get("created", "")} for k, v in all_users.items()]),
+            pd.DataFrame([{"Username": k, "Naam": v.get("name", ""), "Gender": v.get("gender", "—"), "Theme": clean_theme(v.get("theme"))["name"], "Banaya": v.get("created", "")} for k, v in all_users.items()]),
             width="stretch", hide_index=True,
         )
+        with st.form("admin_gender"):
+            g_pick = st.selectbox("Gender set karo: account", sorted(all_users, key=lambda k: (k != ADMIN_USER, k)))
+            g_val = st.selectbox("Gender", ["Ladka", "Ladki", "User khud chunega"])
+            g_go = st.form_submit_button("💾 Gender save karo", width="stretch")
+        if g_go:
+            if g_val == "User khud chunega":
+                all_users[g_pick].pop("gender", None)
+            else:
+                all_users[g_pick]["gender"] = g_val
+            save_users(all_users)
+            st.success(f"@{g_pick} ka gender: {g_val}.")
         others = [k for k in all_users if k != ADMIN_USER]
         if not others:
             st.info("Abhi koi aur account nahi hai.")
