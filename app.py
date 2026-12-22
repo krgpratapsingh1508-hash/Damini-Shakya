@@ -136,7 +136,7 @@ div[data-testid="stMetric"] {background: rgba(255,126,179,.09); padding: .7rem 1
 .req-av img {width:100%; height:100%; object-fit:cover; display:block;}
 .req-name {font-weight:700; font-size:1.12rem; line-height:1.2;}
 .req-handle {opacity:.6; font-size:.85rem;}
-.req-msg {margin:.2rem 0 .8rem; line-height:1.5;}
+.req-msg {margin:.2rem 0 .8rem; line-height:1.5; font-size:.88rem; opacity:.75;}
 .req-box {border-radius:14px; padding:.6rem .9rem; margin-bottom:.5rem; font-size:.9rem; line-height:1.5;}
 .req-box.yes {background: rgba(80,180,120,.10); border:1px solid rgba(80,180,120,.28);}
 .req-box.no {background: rgba(255,126,179,.10); border:1px solid rgba(255,126,179,.28);}
@@ -2025,11 +2025,6 @@ if cur == "cycle":
         _links = load_links()
         _act = next((l for l in _links if l["girl"] == ss.user and l["status"] == "accepted"), None)
         _pend = [l for l in _links if l["girl"] == ss.user and l["status"] == "pending"]
-        st.markdown(
-            '<div class="pt-intro"><span class="ico">🔐</span><div>Tumhari marzi, tumhara control. '
-            'Partner ko cycle ka summary <b>tabhi</b> dikhta hai jab tum allow karo, aur tum jab chaho band kar sakti ho.</div></div>',
-            unsafe_allow_html=True,
-        )
         if _act:
             st.success(f"💞 {disp_name(_act['boy'])} (@{_act['boy']}) ko tumhari cycle ka summary dikhta hai.")
             _opts = ["Haan, mood aur symptoms bhi", "Nahi, sirf cycle phase"]
@@ -2052,14 +2047,13 @@ if cur == "cycle":
                 st.markdown(
                     f'<div class="req-top"><div class="req-av">{_bin}</div>'
                     f'<div><div class="req-name">{html.escape(_bn)}</div>'
-                    f'<div class="req-handle">@{html.escape(_l["boy"])} · 💌 nayi request</div></div></div>'
-                    '<div class="req-msg">Wo tumhari cycle ka summary dekhna chahta hai, taaki tumhara better saath de sake.</div>'
-                    '<div class="req-box yes"><b>✅ Use dikhega</b>Cycle ka phase, agla period, aur uske liye salah.</div>'
-                    '<div class="req-box no"><b>🔒 Kabhi nahi dikhega</b>Tumhare notes (dil ki baat). Mood aur symptoms bhi tabhi, jab tum chaho.</div>',
+                    f'<div class="req-handle">@{html.escape(_l["boy"])} · ne friend request bheji hai 💌</div></div></div>'
+                    '<div class="req-msg muted-line">Accept karne par wo tumhari cycle ka summary bhi dekh sakega. '
+                    'Tumhare notes kabhi share nahi hote, aur tum jab chaho band kar sakti ho.</div>',
                     unsafe_allow_html=True,
                 )
                 _c1, _c2 = st.columns(2)
-                if _c1.button("✅ Allow karo", key=f"ok_{_l['boy']}", type="primary", width="stretch", disabled=bool(_act)):
+                if _c1.button("✅ Accept karo", key=f"ok_{_l['boy']}", type="primary", width="stretch", disabled=bool(_act)):
                     set_link_status(_l["boy"], _l["girl"], "accepted")
                     st.rerun()
                 if _c2.button("❌ Mana karo", key=f"no_{_l['boy']}", width="stretch"):
