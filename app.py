@@ -124,6 +124,25 @@ div[data-testid="stMetric"] {background: rgba(255,126,179,.09); padding: .7rem 1
 .ucard .avatar {width: 46px; height: 46px; border-radius: 50%; flex: none; display: grid; place-items: center;
                 background: linear-gradient(135deg,#ff5f8f,#b388eb); color: #fff; font-weight: 700; font-size: 1.2rem;}
 .ucard .muted {opacity: .6; font-size: .82rem;}
+/* ---- Partner consent ---- */
+.pt-intro {display:flex; gap:.7rem; align-items:center; padding:.8rem 1rem; border-radius:16px; margin-bottom:.9rem;
+           background: linear-gradient(135deg, rgba(255,95,143,.12), rgba(179,136,235,.14)); border:1px solid rgba(255,126,179,.28);
+           font-size:.95rem; line-height:1.45;}
+.pt-intro .ico {font-size:1.6rem; flex:none;}
+.req-top {display:flex; gap:.9rem; align-items:center; margin-bottom:.6rem;}
+.req-av {width:58px; height:58px; border-radius:50%; flex:none; display:grid; place-items:center; overflow:hidden;
+         background: linear-gradient(135deg,#ff5f8f,#b388eb); color:#fff; font-weight:700; font-size:1.5rem;
+         box-shadow:0 6px 16px rgba(200,100,150,.28);}
+.req-av img {width:100%; height:100%; object-fit:cover; display:block;}
+.req-name {font-weight:700; font-size:1.12rem; line-height:1.2;}
+.req-handle {opacity:.6; font-size:.85rem;}
+.req-msg {margin:.2rem 0 .8rem; line-height:1.5;}
+.req-box {border-radius:14px; padding:.6rem .9rem; margin-bottom:.5rem; font-size:.9rem; line-height:1.5;}
+.req-box.yes {background: rgba(80,180,120,.10); border:1px solid rgba(80,180,120,.28);}
+.req-box.no {background: rgba(255,126,179,.10); border:1px solid rgba(255,126,179,.28);}
+.req-box b {display:block; margin-bottom:.1rem;}
+.note-soft {display:flex; gap:.5rem; align-items:flex-start; padding:.7rem .9rem; border-radius:14px; margin-top:.8rem;
+            background: rgba(255,193,7,.12); border:1px solid rgba(255,193,7,.35); font-size:.85rem; line-height:1.45;}
 /* Photo: tap karo to badi, dobara tap karo to normal (sirf CSS, <details> se) */
 .ucard details.avwrap {flex: none; margin: 0;}
 .ucard details.avwrap > summary {list-style: none; cursor: zoom-in; outline: none; -webkit-tap-highlight-color: transparent;}
@@ -2006,7 +2025,11 @@ if cur == "cycle":
         _links = load_links()
         _act = next((l for l in _links if l["girl"] == ss.user and l["status"] == "accepted"), None)
         _pend = [l for l in _links if l["girl"] == ss.user and l["status"] == "pending"]
-        st.markdown("Partner ko tumhari cycle ka summary tabhi dikhta hai jab **tum allow** karo. Tum jab chaho band kar sakti ho.")
+        st.markdown(
+            '<div class="pt-intro"><span class="ico">🔐</span><div>Tumhari marzi, tumhara control. '
+            'Partner ko cycle ka summary <b>tabhi</b> dikhta hai jab tum allow karo, aur tum jab chaho band kar sakti ho.</div></div>',
+            unsafe_allow_html=True,
+        )
         if _act:
             st.success(f"💞 {disp_name(_act['boy'])} (@{_act['boy']}) ko tumhari cycle ka summary dikhta hai.")
             _opts = ["Haan, mood aur symptoms bhi", "Nahi, sirf cycle phase"]
@@ -2023,7 +2046,18 @@ if cur == "cycle":
             st.info("Abhi koi partner link nahi hai. Tumhara partner apne account se request bhejega.")
         for _l in _pend:
             with st.container(border=True):
-                st.markdown(f"💌 **{disp_name(_l['boy'])}** (@{_l['boy']}) tumhari cycle ka summary dekhna chahta hai, taaki wo tumhara better saath de sake.")
+                _bn = disp_name(_l["boy"])
+                _bp = get_avatar(_l["boy"])
+                _bin = f'<img src="{_bp}" alt="">' if _bp else html.escape((_bn or _l["boy"])[:1].upper())
+                st.markdown(
+                    f'<div class="req-top"><div class="req-av">{_bin}</div>'
+                    f'<div><div class="req-name">{html.escape(_bn)}</div>'
+                    f'<div class="req-handle">@{html.escape(_l["boy"])} · 💌 nayi request</div></div></div>'
+                    '<div class="req-msg">Wo tumhari cycle ka summary dekhna chahta hai, taaki tumhara better saath de sake.</div>'
+                    '<div class="req-box yes"><b>✅ Use dikhega</b>Cycle ka phase, agla period, aur uske liye salah.</div>'
+                    '<div class="req-box no"><b>🔒 Kabhi nahi dikhega</b>Tumhare notes (dil ki baat). Mood aur symptoms bhi tabhi, jab tum chaho.</div>',
+                    unsafe_allow_html=True,
+                )
                 _c1, _c2 = st.columns(2)
                 if _c1.button("✅ Allow karo", key=f"ok_{_l['boy']}", type="primary", width="stretch", disabled=bool(_act)):
                     set_link_status(_l["boy"], _l["girl"], "accepted")
@@ -2034,7 +2068,11 @@ if cur == "cycle":
                 if _act:
                     st.caption("Pehle purana link band karo, phir naya allow kar sakti ho.")
 
-    st.caption("⚠️ Ye calendar-method ka andaza hai. Ise family planning ya medical faisle ke liye use mat karo.")
+    st.markdown(
+        '<div class="note-soft"><span>⚠️</span><span>Ye calendar-method ka <b>andaza</b> hai. '
+        'Ise family planning ya medical faisle ke liye use mat karo.</span></div>',
+        unsafe_allow_html=True,
+    )
 
 # ----------------------------------------------------------------------------
 # Hindi Steno helpers: Kruti Dev, Roman, Shorthand chinh
